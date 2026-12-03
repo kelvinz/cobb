@@ -125,6 +125,7 @@ skills/agentcy/               # the agent-team skill (needs hc or T3 Code)
   references/
     contract.md               # shared rules every worker gets
     config.md                 # agentcy.json fields
+    init.md  direct.md  learn.md  settings.md  limits.md   # modes and rare cases, read only when needed
     roles/                    # worker, reviewer, researcher, learner, image, video
   templates/agentcy.json      # default roles and cast
   scripts/agentcy.py          # config, prompts, lessons, hc and T3 Code backends, image and video APIs; standard library only

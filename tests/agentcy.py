@@ -1696,5 +1696,18 @@ class FitPatch(unittest.TestCase):
         self.assertEqual(agentcy.fit_patch(patch, ["x"]), (patch, []))
 
 
+class PromptBudget(unittest.TestCase):
+    """The orchestrator reads SKILL.md again on every turn of a run, so each character costs as
+    many times as the run has turns. The rules for init, learn, direct requests, settings, and
+    usage limits sit in references/ and load only when needed."""
+    SKILL_CHARS = 20000
+
+    def test_skill_stays_within_its_budget(self):
+        size = len((ROOT / "skills/agentcy/SKILL.md").read_text(encoding="utf-8"))
+        self.assertLessEqual(size, self.SKILL_CHARS,
+                             f"SKILL.md has {size} characters. Move text that few runs need into references/, "
+                             "or raise SKILL_CHARS on purpose.")
+
+
 if __name__ == "__main__":
     unittest.main()

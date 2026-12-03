@@ -9,9 +9,9 @@ disable-model-invocation: true
 
 The first word of the arguments picks the mode:
 
-- `init`: set up the team for this project, or go through its settings again. Follow **Init**.
-- `learn`: turn the waiting feedback into lessons. Follow **Learn**.
-- The name of an agent in `agentcy.json` other than the orchestrator: the rest is a **direct** request to that agent. Follow **Direct**.
+- `init`: set up the team for this project, or go through its settings again. Read `references/init.md` and follow it.
+- `learn`: turn the waiting feedback into lessons. Read `references/learn.md` and follow it.
+- The name of an agent in `agentcy.json` other than the orchestrator: the rest is a **direct** request to that agent. Read `references/direct.md` and follow it.
 - Anything else: the whole text is the user's request (a leading orchestrator name, such as `donna`, is dropped). Follow steps 1–7.
 - Nothing: show these four forms and stop.
 
@@ -38,49 +38,10 @@ Keep every message short, in your voice, and in everyday words: say the team's o
   ```
 - **Final report:** step 7.
 
-## Init
-
-1. Run `init`. It creates the visible `agentcy/` folder in the project root with the template's cast in `agentcy.json`, without agent harness, model, or thinking settings. When the file exists already, `init` prints `"created": false` and leaves it as it is.
-2. Follow **Settings** for every agent, the orchestrator included: discover the local choices, recommend a team from them, and ask for confirmation. When the file existed already, this is a refresh after a change to the installed harnesses or their models: recommend from what `options` reports now, and give the reason for each pick that differs from the current setting, which the menu shows as `now`. Keep existing settings unless the user approves a change.
-3. Run `check`, and fix every error with the user. For pi, `check` warns about each model name that pi does not list; continue only when there are no `warnings`, or the user accepts each one.
-
-Done when `check` passes and the user has confirmed every agent, the orchestrator included. Then tell the user to give work with `/agentcy <request>`, or straight to one agent with `/agentcy <agent> <request>`.
-
-## Direct
-
-The user gives the work to one agent: their words are the brief, and they judge the result.
-
-1. Do step 1, items 1–2. When the agent has `tools` and the user named none, list the tools with their `use` and ask which one. When it has no setting, ask about it in the same message (**Settings**).
-2. Run `run <slug>`. Spawn as in step 3, then write the user's words unchanged to `<name>-1.md` in the run folder, using the returned name.
-3. `send` and `wait` as in steps 3 and 4; a `blocked` agent or a missing result goes to the user the same way.
-4. Show the user the result path and its Status and Changed lines. Record the user's verdict and corrections as in step 6. A follow-up goes to the same agent, unchanged, as `<name>-<n+1>.md`.
-5. When the user says the work is done, `close` the agent.
-
-Done when the agent is closed and the user's feedback is recorded.
-
-## Learn
-
-1. Do step 1, items 1–2. When the completion checks below already pass, say there is nothing to learn or clean up, and stop.
-2. Run `run learn`, spawn the learner (first ask about its setting as in **Settings** when it has none), and send it a brief that names the feedback file, the lessons folder, and the limits and `unread_lessons` from `check`. This includes cleanup when no feedback is waiting. The learner removes each line it handles from the feedback file; leave that job to it.
-3. Show the user the learner's **Lessons changed** and **Proposals**. Resolve its blockers as in step 4; removing an unused lessons file needs the user's approval. Change `agentcy.json` or a skill prompt only when the user approves a proposal. Run `check` again; send any remaining cleanup to the same learner, or report the decision waiting on the user. `close` the learner when the completion checks pass.
-
-Done when `check` shows `feedback.waiting` 0, no lessons file over its limit, and an empty `unread_lessons`. `unread_lessons` lists each lessons file that has no agent's name, such as a copy's `arya2.md` or the file of a renamed agent, because no agent reads it.
-
-## Settings
-
-An agent with `harness` null in `check` has no setting yet; `spawn` refuses it. Before the first `spawn`, ask the user about every such agent that the work needs, in one message: the researcher, the workers, the reviewer, and any image or video agent. Ask only about those; Init asks about all. A tool that names its own harness in `check`, such as Edna's `codex`, needs no setting. When the work needs a plan approval, put this question in the same message, so the user answers both at once.
-
-1. Run `options <agent>...` with those agents, or no names for Init. It reports installed harnesses, model lists and their sources, thinking levels, each agent's role, `use`, tools, and current setting. A catalog, cache, or built-in list does not prove account access. Tell the user what is unverified; paid access checks need approval.
-2. Recommend settings from those choices by role and `use`: fast models for routine work and exploration; stronger models for planning, hard changes, and review; tools that support the required media. Use the reported per-model thinking levels where available. Keep current settings by default, and flag any that discovery cannot find rather than silently replacing them. When model access or suitability is unknown, ask the user or offer the harness's own default with that limit stated; T3 Code needs an explicit model. Media tool choice and spending still need the user's approval.
-3. Run `options` again for the same agents, with `--recommend <agent> <harness>:<model>:<thinking>` for each proposed setting. This checks the choices and writes nothing. It can check a model name only where `model_source` is a catalog or a cache; any other name passes unchecked, so tell the user. Agent names can come before or after the `--recommend` pairs. Show its `menu` unchanged, with a short reason for each recommendation. Offer `0` to accept all only when the menu offers it; otherwise ask for the missing choices. The orchestrator needs no pick: without one, it runs in the session that the user starts. The user can override a pick with a line such as `skyler 1:2:3`. A part left out keeps the harness's own model or thinking.
-4. Translate `0` into the recommendations in that displayed report, and numbered overrides into names from that same report. Run `set` with explicit names, such as `set arya pi:provider/model:high skyler claude:model:medium`; the CLI does not resolve `0`. This keeps approval tied to the displayed choices even if the catalog order changes. `set` checks each answer as `--recommend` does. `set` creates `agentcy/agentcy.json` when it is missing; tell the user when the picks are first saved. When `set` refuses an answer, show its error and ask again for that agent only.
-
-When the work later needs another agent without a setting, ask about that agent only, the same way.
-
 ## 1. Start
 
 1. Run `check`.
-   - `initialized` is false: the project has no `agentcy/agentcy.json` yet. Work with the default cast that `check` shows; **Settings** creates the file when you save the user's first picks.
+   - `initialized` is false: the project has no `agentcy/agentcy.json` yet. Work with the default cast that `check` shows; `set` creates the file when you save the user's first picks (`references/settings.md`).
    - Invalid config: show the errors, read `references/config.md`, and fix them with the user.
    - `backend.ready` is false: show the user `backend.problem`, and stop. `check` picks the backend from where this session runs: `t3` in a T3 Code thread, `hc` otherwise; `backend` in `agentcy.json` can fix one. `hc` needs herdr-core, which the Herdr app installs; `t3` needs this project in T3 Code.
    - `backend.not_applied` is not empty: tell the user once that this backend starts the agents without those settings from `agentcy.json`.
@@ -118,7 +79,7 @@ Done when the user has approved the plan.
 
 ## 3. Spawn and brief
 
-For each workstream, run `spawn <agent>` first; an agent without a setting needs **Settings** first. It prints the agent's name, its address (an `hc` terminal such as `t12`, or a T3 Code thread id), `reach` (how the user opens it), and a status.
+For each workstream, run `spawn <agent>` first; an agent without a setting needs `references/settings.md` first. It prints the agent's name, its address (an `hc` terminal such as `t12`, or a T3 Code thread id), `reach` (how the user opens it), and a status.
 
 In T3 Code, `spawn <agent>` prints status `delegate` and a `delegate_task` object instead, because only your session can start a subagent. Call your `delegate_task` tool with exactly those fields. Then run `spawn <agent> --thread <childThreadId>`, with the same `--tool`, to get the name. Use `delegate_task` only for this: `send`, `wait`, `read`, and `close` handle the agent after that.
 
@@ -153,7 +114,7 @@ The user reaches an agent through its `reach`. In the Herdr app, each agent also
 
 - `wait <name> [<name>...] [--minutes <m>]` (default 8) waits until the first of the named agents stops. It prints that agent's name, its status, whether its result file exists, and the measured times; `waiting` lists the agents still at work. Handle the status, then run `wait` again with the names in `waiting`. Run `wait` in the foreground only, never in the background. The statuses:
   - `idle` or `done` with `result_exists: true`: read the result file.
-  - `idle` or `done` with `result_exists: false`, or `error`: the agent stopped without finishing. Run `read <name>` to find out why. For a usage limit, follow **Usage limits** below; tell the user any other reason.
+  - `idle` or `done` with `result_exists: false`, or `error`: the agent stopped without finishing. Run `read <name>` to find out why. For a usage limit, read `references/limits.md` and follow it; tell the user any other reason.
   - `gone`: the agent's program ended, so `read` cannot reach it. Tell the user, and offer to start the work again with a new agent.
   - `timeout`: wait again; `read <name>` shows progress.
   - `blocked`: run `read <name>`. An approval or a question in an agent's terminal or thread belongs to the user: tell them which agent needs them and how to reach it (step 3), and let them answer it.
@@ -161,19 +122,6 @@ The user reaches an agent through its `reach`. In the Herdr app, each agent also
 - A follow-up for the same workstream goes to the same agent as a new brief, `<name>-<n+1>.md`, with `send`; the agent keeps its context.
 - **Escalate** when a worker is blocked, returns partial twice, or meets a judgement call beyond its `use`: send the worker whose `use` covers it a brief that names the first worker's result file.
 - An agent's `blocked` result or question is yours to answer first: decide it as in **Talking to the user**, and send the decision to the same agent as a follow-up brief. Ask the user only when the decision needs them.
-
-**Usage limits** apply per provider. Find the reset time on the agent's screen, then ask the user:
-
-```
-Arya hit her usage limit. It resets at 15:40.
-0 — move the work to Trinity (recommended: another provider, and her use covers it)
-1 — wait for the reset, then Arya continues where she stopped
-2 — stop here and report what is done
-```
-
-- **Move:** offer an agent that is `installed` in `check`, uses a different provider, and has a `use` that covers the work. Send it a brief that names the first agent's result file, if any, and what is already done. When no agent fits, leave this option out.
-- **Wait:** leave the agent open, so it keeps its work. Tell the user the reset time, and end your turn. When the user says to continue, send the same agent a follow-up brief to continue.
-- Never move work to another model without the user's answer: it changes cost and quality.
 
 Done when every workstream is accepted, or its blocker is with the user.
 
