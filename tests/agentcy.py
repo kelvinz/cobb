@@ -1500,6 +1500,101 @@ class ReviewBaseline(Project):
         self.assertIn("before changing files", done.stderr)
         self.assertEqual(self.calls(), [])
 
+    def fixture(self, files):
+        """A repository with one commit that holds these files, and a reviewed run started from it."""
+        self.git("init", "-q")
+        for name, text in files.items():
+            (self.root / name).write_text(text)
+        self.git("add", *files)
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        done = self.cli("run", "review", "--review")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return Path(done.stdout.strip())
+
+    def changes(self, run, *args):
+        done = self.cli("changes", str(run), *args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_changes_keeps_the_encoded_content_of_binary_files_out(self):
+        run = self.fixture({"app.js": "export const a = 1;\n"})
+        (self.root / "hero.png").write_bytes(b"\x00" + bytes(range(256)) * 800)  # about 200 kB
+        (self.root / "app.js").write_text("export const a = 1;\nexport const b = 2;\n")
+        done = self.cli("changes", str(run))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertLess(len(done.stdout), 5000)  # not the 270,000 characters of an encoded image
+        report = json.loads(done.stdout)
+        self.assertEqual(set(report["files"]), {"app.js", "hero.png"})
+        self.assertIn("+export const b = 2;", report["patch"])
+        self.assertIn("Binary files", report["patch"])
+        self.assertNotIn("GIT binary patch", report["patch"])
+        self.assertEqual(report["omitted"], [])
+
+    def test_changes_stops_at_the_patch_limit_and_lists_the_files_left_out(self):
+        run = self.fixture({"keep.txt": "x\n"})
+        for name in ("a1.txt", "a2.txt", "a3.txt", "a4.txt"):
+            (self.root / name).write_text("line of ten\n" * 700)  # a patch of about 9,200 characters each
+        report = self.changes(run)
+        self.assertEqual(report["files"], ["a1.txt", "a2.txt", "a3.txt", "a4.txt"])
+        self.assertEqual(report["omitted"], ["a3.txt", "a4.txt"])
+        self.assertLessEqual(len(report["patch"]), agentcy.PATCH_CHARS)
+        self.assertIn("diff --git a/a2.txt", report["patch"])
+        self.assertNotIn("a3.txt", report["patch"])
+
+    def test_changes_skips_a_file_that_is_too_large_and_keeps_later_small_ones(self):
+        run = self.fixture({"keep.txt": "x\n"})
+        (self.root / "b-big.txt").write_text("line of ten\n" * 3000)  # over the limit alone
+        (self.root / "c-small.txt").write_text("small\n")
+        report = self.changes(run)
+        self.assertEqual(report["files"], ["b-big.txt", "c-small.txt"])
+        self.assertEqual(report["omitted"], ["b-big.txt"])
+        self.assertIn("+small", report["patch"])
+
+    def test_changes_keeps_non_ascii_text_readable(self):
+        run = self.fixture({"keep.txt": "x\n"})
+        text = "£1,234.50 — 日本語 😀"
+        (self.root / "price.txt").write_text(text + "\n", encoding="utf-8")
+        done = self.cli("changes", str(run))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(text, done.stdout)  # as text, not as JSON unicode escapes
+        self.assertIn(text, json.loads(done.stdout)["patch"])
+
+    def test_changes_since_shows_only_what_changed_after_an_earlier_call(self):
+        run = self.fixture({"keep.txt": "x\n"})
+        (self.root / "first.txt").write_text("first\n")
+        before = self.changes(run)
+        self.assertEqual(before["files"], ["first.txt"])
+        (self.root / "second.txt").write_text("second\n")
+        (self.root / "first.txt").write_text("first, fixed\n")
+        after = self.changes(run, "--since", before["current"])
+        self.assertEqual(after["base"], before["current"])
+        self.assertEqual(after["files"], ["first.txt", "second.txt"])
+        self.assertIn("+first, fixed", after["patch"])
+        self.assertEqual(self.changes(run)["files"], ["first.txt", "second.txt"])  # the baseline is still the default
+
+    def test_changes_since_takes_only_a_full_tree_id(self):
+        run = self.fixture({"keep.txt": "x\n"})
+        for value in ("--output=out.txt", "HEAD", "abc123", "x" * 40):
+            with self.subTest(value=value):
+                done = self.cli("changes", str(run), f"--since={value}")
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn("--since takes the current tree id", done.stderr)
+        self.assertFalse((self.root / "out.txt").exists())
+
+    def test_baseline_patches_leave_encoded_binary_content_out(self):
+        self.git("init", "-q")
+        (self.root / "logo.bin").write_bytes(b"\x00" + bytes(range(256)) * 40)
+        self.git("add", "logo.bin")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        (self.root / "logo.bin").write_bytes(b"\x00" + bytes(range(255, -1, -1)) * 40)
+        self.git("add", "logo.bin")
+        (self.root / "logo.bin").write_bytes(b"\x00" + bytes(range(256)) * 41)
+        run = Path(self.cli("run", "dirty", "--review").stdout.strip())
+        baseline = json.loads((run / "baseline.json").read_text())
+        for patch in (baseline["staged_patch"], baseline["unstaged_patch"]):
+            self.assertIn("Binary files", patch)
+            self.assertNotIn("GIT binary patch", patch)
+
 
 class Images(Project):
     def setUp(self):
@@ -1586,6 +1681,19 @@ class Images(Project):
                         "--provider", "openai", "--model", "gpt-image", "--aspect", "16:9")
         self.assertEqual(done.returncode, 1)
         self.assertIn("--size WIDTHxHEIGHT", done.stderr)
+
+
+class FitPatch(unittest.TestCase):
+    def test_a_patch_of_exactly_the_limit_fits_and_one_more_character_does_not(self):
+        head = "diff --git a/a b/a\n"
+        section = head + "x" * (agentcy.PATCH_CHARS - len(head))
+        self.assertEqual(agentcy.fit_patch(section, ["a"]), (section, []))
+        self.assertEqual(agentcy.fit_patch(section + "y", ["a"]), ("", ["a"]))
+
+    def test_the_whole_patch_stays_when_its_sections_do_not_match_the_files(self):
+        # A type change, such as a file that becomes a symlink, prints two sections for one path.
+        patch = "diff --git a/x b/x\n" + "-old\n" * 6000 + "diff --git a/x b/x\n+new\n"
+        self.assertEqual(agentcy.fit_patch(patch, ["x"]), (patch, []))
 
 
 if __name__ == "__main__":

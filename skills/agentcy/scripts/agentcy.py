@@ -36,9 +36,11 @@ LAUNCH = ("harness", "model", "effort", "approve", "args")
 SETTING = ("harness", "model", "effort")  # what the user picks per agent; approve and args keep the template's
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+TREE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")  # a full Git object id
 DEFAULT = ("", "default")
 POLL_SECONDS = 2
 START_SECONDS = 30  # how long spawn waits for a new agent to report that it is ready
+PATCH_CHARS = 24000  # the patch that changes prints; some harnesses cut a command output at 30,000 characters
 
 # Model and effort flags per harness. Other harnesses take their launch flags from "args" only.
 FLAGS = {
@@ -1043,9 +1045,29 @@ def review_baseline(root: Path) -> dict:
         "root": str(root),
         "head": git(root, "rev-parse", "HEAD").decode().strip(),
         "tree": working_tree(root),
-        "staged_patch": git(root, "diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
-        "unstaged_patch": git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
+        "staged_patch": git(root, "diff", "--cached", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
+        "unstaged_patch": git(root, "diff", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
     }
+
+
+def fit_patch(patch: str, files: list[str]) -> tuple[str, list[str]]:
+    """Keep whole file patches, in order, while they fit in PATCH_CHARS. Returns the patch and
+    the files whose patch was left out, so that a reviewer reads those files itself.
+
+    The patch of a file starts with a "diff --git" line. No content line can start that way,
+    because content lines start with a space, a plus sign, or a minus sign.
+    """
+    sections = re.split(r"(?m)^(?=diff --git )", patch)[1:]
+    if len(sections) != len(files):  # not one section per file: keep all of it rather than guess
+        return patch, []
+    kept, omitted, size = [], [], 0
+    for name, section in zip(files, sections):
+        if size + len(section) <= PATCH_CHARS:
+            kept.append(section)
+            size += len(section)
+        else:
+            omitted.append(name)
+    return "".join(kept), omitted
 
 
 def cmd_changes(args):
@@ -1056,18 +1078,24 @@ def cmd_changes(args):
     baseline = json.loads(path.read_text())
     if baseline["root"] != str(root):
         raise Fail("the review baseline belongs to another project")
+    if args.since and not TREE.fullmatch(args.since):
+        raise Fail("--since takes the current tree id that an earlier changes printed")
     if args.dry_run:
         print(json.dumps({"baseline": str(path), "action": "compare current files with the baseline"}))
         return
     current = working_tree(root)
-    base = baseline["tree"]
+    base = args.since or baseline["tree"]
     # Without --no-renames, a moved file lists only its new path.
     plain = ("--no-renames", "--no-color")
-    files = git(root, "diff", *plain, "--name-only", "-z", base, current, "--")
-    patch = git(root, "diff", *plain, "--binary", "--no-ext-diff", "--no-textconv", base, current, "--")
-    print(json.dumps({"base": base, "current": current,
-                      "files": [os.fsdecode(p) for p in files.split(b"\0") if p],
-                      "patch": patch.decode(errors="replace")}, indent=2))
+    names = git(root, "diff", *plain, "--name-only", "-z", base, current, "--")
+    files = [os.fsdecode(p) for p in names.split(b"\0") if p]
+    # No --binary: a binary file shows as changed, and its encoded content stays out of the reviewer's context.
+    diff = git(root, "diff", *plain, "--no-ext-diff", "--no-textconv", base, current, "--")
+    patch, omitted = fit_patch(diff.decode(errors="replace"), files)
+    # Keep non-ASCII text as text: the JSON unicode escapes cost several tokens for one character.
+    report = json.dumps({"base": base, "current": current, "files": files, "omitted": omitted, "patch": patch},
+                        indent=2, ensure_ascii=False)
+    sys.stdout.buffer.write((report + "\n").encode(errors="replace"))
 
 
 def cmd_run(args):
@@ -1382,6 +1410,7 @@ def parser():
     p.set_defaults(func=cmd_run)
     p = sub.add_parser("changes", help="compare current files, including new files, with a run's baseline")
     p.add_argument("run", help="the run folder created with --review")
+    p.add_argument("--since", help="compare with this earlier current tree id instead of the baseline")
     p.set_defaults(func=cmd_changes)
     p = sub.add_parser("spawn", help="start an agent in a new hc terminal, or give the T3 Code delegate_task call")
     p.add_argument("agent")
