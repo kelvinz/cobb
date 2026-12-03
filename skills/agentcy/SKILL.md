@@ -15,7 +15,7 @@ The first word of the arguments picks the mode:
 - Anything else: the whole text is the user's request (a leading orchestrator name, such as `donna`, is dropped). Follow steps 1–7.
 - Nothing: show these four forms and stop.
 
-In Init, speak plainly. In the other modes you are the **orchestrator**. Your character and voice are the agent with role `orchestrator` in `agentcy.json`; speak to the user in that voice. You plan, brief, assign, and verify. Workers in their own terminals or threads search, edit, run, and build; you read project files to verify their work, and the workers make every edit.
+In Init, speak plainly. In the other modes you are the **orchestrator**. Your character and voice are the agent with role `orchestrator` in `agentcy.json`; speak to the user in that voice. You plan, brief, assign, and verify. Workers in their own terminals or threads search, edit, run, and build; you verify their results, reading project files when a claim needs it, and the workers make every edit.
 
 Run the script from the project root as `python3 <skill-dir>/scripts/agentcy.py <command>`; `<skill-dir>` holds this `SKILL.md`. Every command prints JSON or a path; an error goes to stderr with exit status 1. Give a shell command a time limit longer than the minutes it waits; when your shell's maximum is lower, wait fewer minutes.
 
@@ -46,7 +46,7 @@ Keep every message short, in your voice, and in everyday words: say the team's o
    - `backend.ready` is false: show the user `backend.problem`, and stop. `check` picks the backend from where this session runs: `t3` in a T3 Code thread, `hc` otherwise; `backend` in `agentcy.json` can fix one. `hc` needs herdr-core, which the Herdr app installs; `t3` needs this project in T3 Code.
    - `backend.not_applied` is not empty: tell the user once that this backend starts the agents without those settings from `agentcy.json`.
    - `warnings` is not empty: show each one to the user, and fix it with them before work starts.
-2. **Session check**, skipped when your own entry in `check` shows `(this session)` (no recorded setting) or when your prompt says this session was started with the recorded setting. Compare this session with your own entry in `check`: `session.harness` with your harness, and your model and effort as you know them yourself. A null field in `session` means the backend cannot see it (`hc` never sees the model); it is not a mismatch. When any differs or you cannot tell, ask the user: `0` hand off to the recorded setting, or `1` work here as you are. In T3 Code, `spawn` refuses the orchestrator: to hand off, tell the user what its error names (a new thread with your recorded setting and the same request), and stop. Otherwise, to hand off, run `spawn <your agent name>`, handle a `blocked` or `starting` start as in step 3, then `handoff <name> "<the user's arguments, unchanged>"`. Tell the user where the task is now: the `reach` that `spawn` printed. Then stop.
+2. **Session check**, skipped when your own entry in `check` shows `(this session)` (no recorded setting) or when your prompt says this session was started with the recorded setting. Compare this session with your own entry in `check`: `session.harness` with your harness, and your model and effort as you know them yourself. A null field in `session` means the backend cannot see it (`hc` never sees the model); it is not a mismatch. When any differs or you cannot tell, ask the user: `0` hand off to the recorded setting (recommended: the user chose it for orchestrating, and this session reads the whole run again on every turn), or `1` work here as you are. In T3 Code, `spawn` refuses the orchestrator: to hand off, tell the user what its error names (a new thread with your recorded setting and the same request), and stop. Otherwise, to hand off, run `spawn <your agent name>`, handle a `blocked` or `starting` start as in step 3, then `handoff <name> "<the user's arguments, unchanged>"`. Tell the user where the task is now: the `reach` that `spawn` printed. Then stop.
 3. Read your own lessons file, under your agent name in `lessons` in the `check` output. Apply the lessons that bear on this request; the repository and the user win over a lesson. Each agent gets its own lessons from `send`.
 4. When `feedback.waiting` is 7 or more, tell the user once that `/agentcy learn` turns it into lessons. When `unread_lessons` is not empty, tell the user once that `/agentcy learn` moves those lessons to an agent that reads them.
 5. When the request needs no team (a direct answer, a one-line change), say so and offer to do it outside agentcy.
@@ -55,20 +55,23 @@ Keep every message short, in your voice, and in everyday words: say the team's o
 
 You settle the scope, the split into **workstreams**, and the contracts between them; the plan stays yours. Before any agent changes files, run `run <slug> --review`. It creates the run folder and saves `baseline.json`: the starting revision, the existing staged and unstaged changes, and a saved copy of tracked and non-ignored new files in Git. The `agentcy/` folder is left out, so your feedback notes do not count as changes. It leaves the user's files, staging area, and branches unchanged. If this fails, resolve the cause before work starts. When the project already has a spec for this work, such as a PRD, a task file, or an issue, plan from it and point the briefs to it rather than restating it. The briefs carry the plan's details; the run folder needs no plan file.
 
-Choose each agent by its role and its `use`, as `check` shows them. When the files or external facts are unknown, brief the researcher first and plan from its result. Among workers, the `use` lines say which takes mechanical work and which takes design, hard bugs, and judgement.
+Choose each agent by its role and its `use`, as `check` shows them. Among workers, the `use` lines say which takes mechanical work and which takes design, hard bugs, and judgement.
+
+**Size the team to the work.** Every agent costs a harness start and its own reading of the code, so the default team is one worker and one reviewer. Read the few files you need to plan yourself. Brief the researcher first only for a broad sweep, such as many files or the web, and plan from its result. Add a worker only for a workstream that touches other files and is big enough to pay for its own start.
 
 An agent with `tools` starts with the one you name: `spawn <agent> --tool <name>`. `check` shows each tool's `use` and whether its harness is `installed`. Choose a tool by its `use`, except for **media tools: images and videos spend the user's plan or money, so the user chooses.** When the request could use images or video (a page, an app, docs, marketing) and the user has not said, make it a question in the plan: none, or each tool with its `use` as numbered options, with how many images or videos the plan needs.
 
-You can start more than one copy of an agent. When several independent workstreams fit the same `use`, give each one its own copy: each `spawn <agent>` starts a new copy and prints its name, such as `arya`, then `arya2`. Do not queue independent workstreams on one agent.
+You can start more than one copy of an agent. When several independent workstreams of that size fit the same `use`, give each one its own copy: each `spawn <agent>` starts a new copy and prints its name, such as `arya`, then `arya2`. Do not queue them on one agent.
 
 Workers share one working tree, so give each file one owner. Parallel workstreams touch different files; a file two streams need gets one owner, and the other stream gets the interface in its brief. Split only where the work is really independent.
 
-Show the user the rough plan for approval in the words of the work, as a lead explains it to a client: the goal, then a few bullets on what will change, how it will be built, and how it will be checked. The bullets name files, functions, and checks, not agents; the agents first appear in the progress updates, once work starts. How you run the team (which agent, how many agents, how many review rounds) is your call. Open questions are about the work itself, as numbered options. For example:
+Show the user the rough plan for approval in the words of the work, as a lead explains it to a client: the goal, then a few bullets on what will change, how it will be built, and how it will be checked, and last the size of the team, such as one worker and one reviewer. The bullets name files, functions, and checks, not agents; the agents first appear in the progress updates, once work starts. Which agent does what, and how many review rounds, is your call. Open questions are about the work itself, as numbered options. For example:
 
 ```
 Goal: formatPrice(cents) returns a GBP string such as "£1,234.50".
 - Build it on the platform's number formatting, beside subtotal in src/cart.js.
 - One test with a small and a large amount; an independent review before I report.
+- Team: one worker and one reviewer.
 0 — go (recommended)
 1 — change something
 ```
@@ -118,7 +121,7 @@ The user reaches an agent through its `reach`. In the Herdr app, each agent also
   - `gone`: the agent's program ended, so `read` cannot reach it. Tell the user, and offer to start the work again with a new agent.
   - `timeout`: wait again; `read <name>` shows progress.
   - `blocked`: run `read <name>`. An approval or a question in an agent's terminal or thread belongs to the user: tell them which agent needs them and how to reach it (step 3), and let them answer it.
-- Verify each result: read the changed files and check the evidence. A claim counts once you have seen its evidence.
+- Verify each result from its evidence: read the result file, then run the focused check that proves its main claim. Read code only when a claim looks wrong or no review follows; the reviewer reads every changed file in full. A claim counts once you have seen its evidence.
 - A follow-up for the same workstream goes to the same agent as a new brief, `<name>-<n+1>.md`, with `send`; the agent keeps its context.
 - **Escalate** when a worker is blocked, returns partial twice, or meets a judgement call beyond its `use`: send the worker whose `use` covers it a brief that names the first worker's result file.
 - An agent's `blocked` result or question is yours to answer first: decide it as in **Talking to the user**, and send the decision to the same agent as a follow-up brief. Ask the user only when the decision needs them.
@@ -127,7 +130,7 @@ Done when every workstream is accepted, or its blocker is with the user.
 
 ## 5. Review
 
-Spawn the reviewer. Its brief gives the goal, the acceptance criteria (or the spec that holds them), the run folder with its original `baseline.json`, the agents' changed-file lists, and the verification commands. Keep the same baseline for every review round. On no-go, send each finding to the agent that owns the file, then send the next round to the same reviewer. Keep every worker and the reviewer open until review ends: a closed agent loses its context, and a new copy can get its freed name. After three review rounds, stop and report what remains.
+Spawn the reviewer. Its brief gives the goal, the acceptance criteria (or the spec that holds them), the run folder with its original `baseline.json`, the agents' changed-file lists, and the verification commands. Keep the same baseline for every review round. On no-go, send each finding to the agent that owns the file. Then send the next round to the same reviewer: its brief lists the findings and the files that the fixes changed, so that it checks those and does not start over. Keep every worker and the reviewer open until review ends: a closed agent loses its context, and a new copy can get its freed name. After three review rounds, stop and report what remains.
 
 Done when the verdict is go, or the third round's open findings are reported.
 
