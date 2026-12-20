@@ -1677,6 +1677,20 @@ class ReviewBaseline(Project):
         self.assertIsNone(report["review_policy"])
         self.assertEqual(report["files"], ["REVIEW.md"])
 
+    def test_review_policy_is_the_repository_root_file_when_the_project_is_a_subfolder(self):
+        repo = Path(self.temp.name) / "mono"
+        repo.mkdir()
+        self.root = Path(shutil.move(str(self.root), str(repo / "pkg")))
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        (repo / "REVIEW.md").write_text("Root rules\n")
+        (self.root / "REVIEW.md").write_text("Package notes\n")
+        self.git("add", "../REVIEW.md", "REVIEW.md")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        done = self.cli("run", "review", "--review")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        report = self.changes(Path(done.stdout.strip()))
+        self.assertEqual(self.git("cat-file", "blob", report["review_policy"]), b"Root rules\n")
+
     def test_review_policy_cannot_point_at_a_working_file(self):
         (self.root / "REVIEW.md").symlink_to("rules.md")
         run = self.fixture({"rules.md": "original\n"})

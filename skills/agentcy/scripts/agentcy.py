@@ -1127,7 +1127,7 @@ def fit_patch(patch: str, files: list[str]) -> tuple[str, list[str]]:
 
 
 def review_policy(root: Path, tree: str) -> str | None:
-    entry = git(root, "ls-tree", tree, "--", "REVIEW.md")
+    entry = git(root, "ls-tree", "--full-tree", tree, "--", "REVIEW.md")  # root REVIEW.md, from any folder
     if not entry:
         return None
     if not entry.startswith((b"100644 blob ", b"100755 blob ")):
