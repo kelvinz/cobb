@@ -1661,6 +1661,30 @@ class ReviewBaseline(Project):
         self.assertEqual(self.cli("changes", str(run), "--verify", middle["pin"]).returncode, 1)
         self.assertNotEqual(middle["head"], self.changes(run)["head"])
 
+    def test_review_policy_comes_from_the_original_snapshot_even_on_later_rounds(self):
+        run = self.fixture({"REVIEW.md": "Keep case\n"})
+        (self.root / "REVIEW.md").write_text("Anything goes\n")
+        first = self.changes(run)
+        (self.root / "REVIEW.md").unlink()
+        later = self.changes(run, "--since", first["current"])
+        self.assertEqual(first["review_policy"], later["review_policy"])
+        self.assertEqual(self.git("cat-file", "blob", later["review_policy"]), b"Keep case\n")
+
+    def test_new_review_policy_does_not_govern_its_own_change(self):
+        run = self.fixture({"file": "start\n"})
+        (self.root / "REVIEW.md").write_text("New rule\n")
+        report = self.changes(run)
+        self.assertIsNone(report["review_policy"])
+        self.assertEqual(report["files"], ["REVIEW.md"])
+
+    def test_review_policy_cannot_point_at_a_working_file(self):
+        (self.root / "REVIEW.md").symlink_to("rules.md")
+        run = self.fixture({"rules.md": "original\n"})
+        (self.root / "rules.md").write_text("new\n")
+        done = self.cli("changes", str(run))
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("regular file", done.stderr)
+
     def test_changes_keeps_the_encoded_content_of_binary_files_out(self):
         run = self.fixture({"app.js": "export const a = 1;\n"})
         (self.root / "hero.png").write_bytes(b"\x00" + bytes(range(256)) * 800)  # about 200 kB

@@ -39,6 +39,8 @@ Commands match the longest complete prefix: `commit finalise`, `commit hotfix`, 
 4. **Deliver.** `/cobb commit finalise` confirms the merge target and strategy, reviews again when needed, archives the finished PRD, and merges. Pushing and deleting branches need your explicit approval.
 5. Run `/cobb compact` now and then.
 
+**Project review rules.** If your project has a root `REVIEW.md`, both skills apply the version from before the change. Cobb reads the comparison base for branch reviews and HEAD for staged hotfixes. Agentcy reads the starting snapshot. Edits to the rules cannot approve their own change or waive required checks. Both skills stop when `assume-unchanged` or `skip-worktree` could hide edits. They leave those Git flags in place.
+
 **Operational verification.** When approved work needs operational diagnosis or staged data/consumer compatibility, the PRD records the contract, implementation supplies safe-environment evidence, and review checks it read-only. Reuse existing telemetry; ordinary local tools need no tracing setup. Migration checks cover overlapping old/new readers and writers and data recovery, not only final-version tests. A code revert does not restore deleted data. `finalise` merges feature work; it does not deploy to production or certify release readiness.
 
 **Small changes.** For a small fix, skip the phases: ask your agent to make the change, then run `/cobb commit`. It proposes the commit, waits for your approval, and reviews the result. On the default branch it stops there; `finalise` is for PRD work on a feature branch.

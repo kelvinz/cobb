@@ -1126,6 +1126,15 @@ def fit_patch(patch: str, files: list[str]) -> tuple[str, list[str]]:
     return "".join(kept), omitted
 
 
+def review_policy(root: Path, tree: str) -> str | None:
+    entry = git(root, "ls-tree", tree, "--", "REVIEW.md")
+    if not entry:
+        return None
+    if not entry.startswith((b"100644 blob ", b"100755 blob ")):
+        raise Fail("REVIEW.md in the starting snapshot must be a regular file")
+    return entry.split()[2].decode()
+
+
 def cmd_changes(args):
     root = find_root(Path.cwd())
     path = Path(args.run).resolve() / "baseline.json"
@@ -1173,6 +1182,7 @@ def cmd_changes(args):
                          "head": state["head"], "branch": state["branch"], "index": state["index"],
                          "staged_files": changed_paths(baseline["index"], state["index"]),
                          "config_changed": state["config"] != baseline["config"],
+                         "review_policy": review_policy(root, baseline["tree"]),
                          "files": files, "omitted": omitted, "patch": patch},
                         indent=2, ensure_ascii=False)
     sys.stdout.buffer.write((report + "\n").encode(errors="replace"))
