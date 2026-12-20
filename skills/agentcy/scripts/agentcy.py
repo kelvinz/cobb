@@ -9,6 +9,7 @@ import base64
 from contextlib import contextmanager
 import fcntl
 import functools
+import hashlib
 import json
 import mimetypes
 import os
@@ -1050,13 +1051,8 @@ def git(root: Path, *args, env=None) -> bytes:
     return done.stdout
 
 
-def working_tree(root: Path) -> str:
-    """Store tracked and non-ignored untracked files in Git, without changing the user's index.
-
-    Like cobb's worktree helper, use a private index. This writes Git objects, not a commit.
-    The team folder is left as the user's index has it: the orchestrator writes feedback
-    there during a run, and the reviewer must not count that as a change to the work.
-    """
+def review_state(root: Path) -> dict:
+    """Snapshot staging and working files separately. Only the private index gets updated."""
     top = Path(os.fsdecode(git(root, "rev-parse", "--show-toplevel")).strip())
     index = Path(os.fsdecode(git(top, "rev-parse", "--git-path", "index")).strip())
     if not index.is_absolute():
@@ -1064,14 +1060,20 @@ def working_tree(root: Path) -> str:
     with tempfile.TemporaryDirectory(prefix="agentcy-index-") as temp:
         private = Path(temp) / "index"
         if index.exists():
-            shutil.copyfile(index, private)
+            # Git rechecks same-size edits whose timestamp matches the index.
+            shutil.copy2(index, private)
         env = {**os.environ, "GIT_INDEX_FILE": str(private), "GIT_OPTIONAL_LOCKS": "0"}
-        scope = ("--", ":(top)", f":(exclude){HOME}")
+        # Keep launch settings in scope. A leading glob prevents Git from treating
+        # an ignored directory in an exclusion as an explicit request to add it.
+        notes = ("runs/**", "state.json", "state.tmp", FEEDBACK, "lessons/**")
+        folder = f"[{HOME[0]}]{HOME[1:]}"
+        scope = ("--", ":(top)", *(f":(exclude,glob){folder}/{name}" for name in notes))
         # These flags can hide edits from git add. Stop rather than certify an incomplete snapshot.
         for entry in git(root, "ls-files", "-v", "-z", *scope, env=env).split(b"\0"):
             if entry[:1].islower() or entry.startswith(b"S "):
                 raise Fail(f"cannot snapshot {os.fsdecode(entry[2:])!r}: assume-unchanged or skip-worktree "
                            "flags can hide edits; resolve these flags before retrying review")
+        staged = git(top, "write-tree", env=env).decode().strip()
         git(root, "add", "-A", *scope, env=env)
         # A tree stores only a submodule's commit, not its staged, unstaged, or new files.
         # Check after add so newly added submodules are covered too. Override ignore settings.
@@ -1083,19 +1085,22 @@ def working_tree(root: Path) -> str:
                 if fields[2].startswith(b"S") and fields[2][2:] != b"..":
                     raise Fail(f"cannot snapshot submodule {os.fsdecode(fields[8])!r}: uncommitted files "
                                "are not stored in the review tree; review that submodule separately")
-        return git(top, "write-tree", env=env).decode().strip()
+        tree = git(top, "write-tree", env=env).decode().strip()
+    # Even an ignored launch file can affect the next agent. Never force-add it.
+    config = root / HOME / CONFIG
+    return {
+        "branch": git(root, "branch", "--show-current").decode(errors="replace").strip(),
+        "head": git(root, "rev-parse", "HEAD").decode().strip(),
+        "index": staged,
+        "tree": tree,
+        "config": hashlib.sha256(config.read_bytes()).hexdigest() if config.is_file() else None,
+    }
 
 
 def review_baseline(root: Path) -> dict:
-    git(root, "rev-parse", "--git-dir")  # outside a Git repository, Git's own error says so
-    try:
-        git(root, "rev-parse", "--verify", "-q", "HEAD")
-    except Fail as error:
-        raise Fail("the project has no commit yet; commit once before a reviewed run") from error
     return {
         "root": str(root),
-        "head": git(root, "rev-parse", "HEAD").decode().strip(),
-        "tree": working_tree(root),
+        **review_state(root),
         "staged_patch": git(root, "diff", "--cached", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
         "unstaged_patch": git(root, "diff", "--no-ext-diff", "--no-textconv").decode(errors="replace"),
     }
@@ -1126,7 +1131,16 @@ def cmd_changes(args):
     path = Path(args.run).resolve() / "baseline.json"
     if not path.is_file():
         raise Fail(f"no {path}; start with `run <slug> --review` before changing files")
-    baseline = json.loads(path.read_text())
+    try:
+        saved = path.read_bytes()
+        baseline = json.loads(saved)
+    except (OSError, ValueError) as error:
+        raise Fail(f"cannot read review baseline {path}: {error}") from error
+    fields = ("root", "tree", "index", "head", "branch", "staged_patch", "unstaged_patch")
+    if (not isinstance(baseline, dict) or "config" not in baseline
+            or not all(isinstance(baseline.get(key), str) for key in fields)
+            or not all(TREE.fullmatch(baseline[key]) for key in ("tree", "index", "head"))):
+        raise Fail("incomplete review baseline. Preserve the starting files and review manually.")
     if baseline["root"] != str(root):
         raise Fail("the review baseline belongs to another project")
     if args.since and not TREE.fullmatch(args.since):
@@ -1134,17 +1148,32 @@ def cmd_changes(args):
     if args.dry_run:
         print(json.dumps({"baseline": str(path), "action": "compare current files with the baseline"}))
         return
-    current = working_tree(root)
+    state = review_state(root)
+    pin = hashlib.sha256(saved + json.dumps([str(path), state], sort_keys=True).encode()).hexdigest()
+    if args.verify is not None:
+        if args.verify != pin:
+            raise Fail("review state changed or pin is invalid. Inspect changes against the original baseline and review again.")
+        print(json.dumps({"verified": True, "pin": pin}))
+        return
+    current = state["tree"]
     base = args.since or baseline["tree"]
     # Without --no-renames, a moved file lists only its new path.
     plain = ("--no-renames", "--no-color")
-    names = git(root, "diff", *plain, "--name-only", "-z", base, current, "--")
-    files = [os.fsdecode(p) for p in names.split(b"\0") if p]
+
+    def changed_paths(start, end):
+        names = git(root, "diff", *plain, "--name-only", "-z", start, end, "--")
+        return [os.fsdecode(p) for p in names.split(b"\0") if p]
+
+    files = changed_paths(base, current)
     # No --binary: a binary file shows as changed, and its encoded content stays out of the reviewer's context.
     diff = git(root, "diff", *plain, "--no-ext-diff", "--no-textconv", base, current, "--")
     patch, omitted = fit_patch(diff.decode(errors="replace"), files)
     # Keep non-ASCII text as text: the JSON unicode escapes cost several tokens for one character.
-    report = json.dumps({"base": base, "current": current, "files": files, "omitted": omitted, "patch": patch},
+    report = json.dumps({"base": base, "current": current, "pin": pin,
+                         "head": state["head"], "branch": state["branch"], "index": state["index"],
+                         "staged_files": changed_paths(baseline["index"], state["index"]),
+                         "config_changed": state["config"] != baseline["config"],
+                         "files": files, "omitted": omitted, "patch": patch},
                         indent=2, ensure_ascii=False)
     sys.stdout.buffer.write((report + "\n").encode(errors="replace"))
 
@@ -1159,8 +1188,14 @@ def cmd_run(args):
         number += 1
         folder = folder.with_name(f"{stamp}-{number}")
     if not args.dry_run:
+        if args.review:
+            git(root, "rev-parse", "--git-dir")  # outside Git, show Git's own error
+            try:
+                git(root, "rev-parse", "--verify", "-q", "HEAD")
+            except Fail as error:
+                raise Fail("the project has no commit yet; commit once before a reviewed run") from error
+        make_home(root)  # Include the initial agentcy/.gitignore in the starting files.
         baseline = review_baseline(root) if args.review else None
-        make_home(root)
         folder.mkdir(parents=True)
         if baseline is not None:
             (folder / "baseline.json").write_text(json.dumps(baseline, indent=2) + "\n")
@@ -1466,7 +1501,9 @@ def parser():
     p.set_defaults(func=cmd_run)
     p = sub.add_parser("changes", help="compare current files, including new files, with a run's baseline")
     p.add_argument("run", help="the run folder created with --review")
-    p.add_argument("--since", help="compare with this earlier current tree id instead of the baseline")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--since", help="compare with this earlier current tree id instead of the baseline")
+    mode.add_argument("--verify", metavar="PIN", help="fail if the reviewed state has changed since this pin")
     p.set_defaults(func=cmd_changes)
     p = sub.add_parser("spawn", help="start an agent in a new hc terminal, or give the T3 Code delegate_task call")
     p.add_argument("agent")

@@ -1565,6 +1565,102 @@ class ReviewBaseline(Project):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
+    def test_verification_catches_edits_including_the_team_config(self):
+        run = self.fixture({"file": "start\n"})
+        (self.root / "file").write_text("ready\n")
+        before = self.changes(run)
+        (run / "skyler-1.result.md").write_text("review in progress\n")
+        (self.root / "agentcy/feedback.md").write_text("# Feedback\n- new\n")
+        (self.root / "agentcy/state.json").write_text('{"agents":{}}')
+        self.assertTrue(self.changes(run, "--verify", before["pin"])["verified"])
+        self.config(lambda cfg: cfg["agents"]["skyler"].update(approve="ask"))
+        after = self.changes(run, "--since", before["current"])
+        self.assertEqual(after["files"], ["agentcy/agentcy.json"])
+        self.assertTrue(after["config_changed"])
+        self.assertIn('"approve": "ask"', after["patch"])
+        self.assertEqual(self.cli("changes", str(run), "--verify", before["pin"]).returncode, 1)
+        self.assertTrue(self.changes(run, "--verify", after["pin"])["verified"])
+        (self.root / "file").write_text("changed by tests\n")
+        self.assertEqual(self.cli("changes", str(run), "--verify", after["pin"]).returncode, 1)
+
+    def test_review_includes_first_run_setup_only_in_the_starting_state(self):
+        shutil.rmtree(self.root / "agentcy")
+        run = self.fixture({"file": "start\n"})
+        report = self.changes(run)
+        self.assertEqual(report["files"], [])
+        ignore = self.root / "agentcy/.gitignore"
+        ignore.write_text(ignore.read_text() + "extra\n")
+        self.assertEqual(self.changes(run)["files"], ["agentcy/.gitignore"])
+        self.assertEqual(self.cli("changes", str(run), "--verify", report["pin"]).returncode, 1)
+
+    def test_changed_or_invalid_baselines_cannot_validate_a_review(self):
+        run = self.fixture({"file": "start\n"})
+        pin = self.changes(run)["pin"]
+        path = run / "baseline.json"
+        baseline = json.loads(path.read_text())
+        path.write_text(json.dumps({**baseline, "staged_patch": "changed"}))
+        self.assertEqual(self.cli("changes", str(run), "--verify", pin).returncode, 1)
+        for bad in ("{", '{"tree": "old"}', json.dumps({**baseline, "index": "HEAD"})):
+            with self.subTest(baseline=bad):
+                path.write_text(bad)
+                done = self.cli("changes", str(run))
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn("review baseline", done.stderr)
+                self.assertEqual(path.read_text(), bad)
+
+    def test_ignored_team_config_is_checked_without_copying_it_into_git(self):
+        run = self.fixture({".gitignore": "agentcy/\n"})
+        before = self.changes(run)
+        self.config(lambda cfg: cfg["agents"]["arya"].update(approve="ask"))
+        after = self.changes(run)
+        self.assertEqual(after["files"], [])
+        self.assertTrue(after["config_changed"])
+        self.assertEqual(self.git("ls-tree", after["current"], "--", "agentcy/agentcy.json"), b"")
+        self.assertEqual(self.cli("changes", str(run), "--verify", before["pin"]).returncode, 1)
+
+    def test_verification_catches_staging_alone_and_keeps_the_user_index(self):
+        run = self.fixture({"part one.txt": "start\n"})
+        (self.root / "part one.txt").write_text("ready\n")
+        before = self.changes(run)
+        self.assertEqual(before["staged_files"], [])
+        self.git("add", "part one.txt")
+        index = (self.root / ".git/index").read_bytes()
+        after = self.changes(run, "--since", before["current"])
+        self.assertEqual(after["files"], [])
+        self.assertEqual(after["staged_files"], ["part one.txt"])
+        self.assertEqual(before["current"], after["current"])
+        self.assertEqual(self.cli("changes", str(run), "--verify", before["pin"]).returncode, 1)
+        self.assertEqual((self.root / ".git/index").read_bytes(), index)
+
+    def test_same_size_edit_with_the_index_timestamp_is_in_the_review(self):
+        self.git("init", "-q")
+        self.git("config", "core.checkStat", "minimal")
+        file = self.root / "message"
+        file.write_text("old\n")
+        stamp = (1000000000, 1000000000)
+        os.utime(file, stamp)
+        self.git("add", "message")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        os.utime(self.root / ".git/index", stamp)
+        run = self.cli("run", "review", "--review").stdout.strip()
+        file.write_text("new\n")
+        os.utime(file, stamp)
+        self.assertIn(b"+new", self.git("diff"))
+        self.assertIn("+new", self.changes(run)["patch"])
+
+    def test_verification_binds_the_run_branch_and_head(self):
+        run = self.fixture({"file": "start\n"})
+        before = self.changes(run)
+        second = self.cli("run", "other", "--review").stdout.strip()
+        self.assertEqual(self.cli("changes", second, "--verify", before["pin"]).returncode, 1)
+        self.git("switch", "-qc", "another")
+        self.assertEqual(self.cli("changes", str(run), "--verify", before["pin"]).returncode, 1)
+        middle = self.changes(run)
+        self.assertEqual(middle["branch"], "another")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "move")
+        self.assertEqual(self.cli("changes", str(run), "--verify", middle["pin"]).returncode, 1)
+        self.assertNotEqual(middle["head"], self.changes(run)["head"])
+
     def test_changes_keeps_the_encoded_content_of_binary_files_out(self):
         run = self.fixture({"app.js": "export const a = 1;\n"})
         (self.root / "hero.png").write_bytes(b"\x00" + bytes(range(256)) * 800)  # about 200 kB

@@ -54,7 +54,7 @@ Keep every message short, in your voice, and in everyday words: say the team's o
 
 ## 2. Plan
 
-You settle the scope, the split into **workstreams**, and the contracts between them; the plan stays yours. Before any agent changes files, run `run <slug> --review`. It creates the run folder and saves `baseline.json`: the starting revision, the existing staged and unstaged changes, and a saved copy of tracked and non-ignored new files in Git. The `agentcy/` folder is left out, so your feedback notes do not count as changes. It leaves the user's files, staging area, and branches unchanged. If this fails, resolve the cause before work starts. When the project already has a spec for this work, such as a PRD, a task file, or an issue, plan from it and point the briefs to it rather than restating it. The briefs carry the plan's details; the run folder needs no plan file.
+You own the plan, the **workstreams**, and their shared contracts. Before agents change files, run `run <slug> --review`. It saves the starting branch, HEAD, index, working files and team configuration fingerprint in `baseline.json` without changing the user's staging or source. Resolve any error before work starts. Plan from the existing spec when available. Link it in the briefs, which hold the plan.
 
 Choose each agent by its role and its `use`, as `check` shows them. Among workers, the `use` lines say which takes mechanical work and which takes design, hard bugs, and judgement.
 
@@ -131,9 +131,11 @@ Done when every workstream is accepted, or its blocker is with the user.
 
 ## 5. Review
 
-Spawn the reviewer. Its brief gives the goal, the acceptance criteria (or the spec that holds them), the run folder with its original `baseline.json`, the agents' changed-file lists, and the verification commands. Keep the same baseline for every review round. On no-go, send each finding to the agent that owns the file. Then send the next round to the same reviewer: its brief lists the findings and the files that the fixes changed, so that it checks those and does not start over. Keep every worker and the reviewer open until review ends: a closed agent loses its context, and a new copy can get its freed name. After three review rounds, stop and report what remains.
+Keep workers idle during review. Spawn the reviewer with the goal, acceptance criteria or spec, original run folder, reported files, approved setup or Git changes, and verification commands. Keep the same baseline for every round. On no-go, send findings to each file's owner. Give the same reviewer the findings and changed files for the next round. Keep all agents open until review ends so they retain their context and names.
 
-Done when the verdict is go, or the third round's open findings are reported.
+Before accepting go, run `changes <run-folder> --verify <pin>` with the reviewer's pin. A missing pin or failed check invalidates the verdict. Inspect the changes and return them for review. Stop after three rounds and report anything unresolved.
+
+Done when the verdict is go and the pin still matches, or you have reported the remaining blockers.
 
 ## 6. Feedback
 
