@@ -206,6 +206,36 @@ git commit -q -am main
 git merge -q other > /dev/null 2>&1 || true
 check "a merge in progress fails" 1 "FAIL in progress: MERGE_HEAD" bash "$S/hotfix-check.sh" pin main
 
+echo "hidden worktree edits"
+for flag in assume-unchanged skip-worktree; do
+  new_repo "hidden-$flag"
+  echo staged > fix.txt
+  git add fix.txt
+  bash "$S/review-pin.sh" pin --arg main > "$T/review.pin"
+  bash "$S/hotfix-check.sh" pin main > "$T/hotfix.pin"
+  work="$T/hidden-copy-$flag"
+  bash "$S/worktree.sh" create "$work" > /dev/null
+  git -C "$work" update-index "--$flag" file.txt
+  echo hidden > "$work/file.txt"
+  check "patch refuses $flag in the private copy" 1 'file.txt' bash "$S/worktree.sh" patch "$work"
+  check "remove preserves hidden edits in the private copy" 1 'file.txt' bash "$S/worktree.sh" remove "$work"
+  if [ -d "$work" ]; then
+    git -C "$work" update-index "--no-$flag" file.txt
+    bash "$S/worktree.sh" remove "$work" > /dev/null
+  fi
+  git update-index "--$flag" file.txt
+  echo hidden > file.txt
+  before=$(git ls-files -v --stage)
+  check "review pin refuses $flag" 1 "$flag.*file.txt" bash "$S/review-pin.sh" pin --arg main
+  check "review verify refuses $flag" 1 "$flag.*file.txt" bash "$S/review-pin.sh" verify "$T/review.pin"
+  check "hotfix pin refuses $flag" 1 "$flag.*file.txt" bash "$S/hotfix-check.sh" pin main
+  check "hotfix verify refuses $flag" 1 "$flag.*file.txt" bash "$S/hotfix-check.sh" verify "$T/hotfix.pin"
+  check "copy refuses $flag" 1 "$flag.*file.txt" bash "$S/worktree.sh" create "$work"
+  check "no incomplete copy created" 0 '' test ! -e "$work"
+  check "the index and flags survive" 0 '' test "$before" = "$(git ls-files -v --stage)"
+  check "the hidden edit survives" 0 '^hidden$' cat file.txt
+done
+
 echo "baseline.sh"
 new_repo bl1
 printf 'ignored/\n' > .gitignore
@@ -254,6 +284,20 @@ check "refuse internal baseline before creating it" 2 'outside the repository' b
 check "refusal leaves no directory" 0 '' test ! -e "$PWD/must-not-exist"
 
 echo "worktree.sh"
+new_repo wt-same-time
+git config core.checkStat minimal
+echo old > message
+touch -t 200101010101 message
+git add message
+git commit -qm original
+echo new > message
+touch -t 200101010101 message .git/index
+check "Git sees a same-size edit at the index timestamp" 0 '^.new$' git diff
+work=$T/same-time
+bash "$S/worktree.sh" create "$work" > /dev/null
+check "the private checkout includes that edit" 0 '^new$' cat "$work/message"
+bash "$S/worktree.sh" remove "$work" > /dev/null
+
 new_repo wt1
 echo staged > staged.txt
 git add staged.txt

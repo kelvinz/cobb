@@ -11,6 +11,7 @@
 # source or test paths. It never stages, commits, or changes files; pin and verify write only the
 # staged tree object, through `git write-tree`.
 set -euo pipefail
+source "$(dirname "$0")/review-source.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 usage() {
@@ -45,6 +46,7 @@ worktree_checks() {  # Staged Review step 2
 case ${1:-} in
   pin)
     [ $# -eq 2 ] || usage
+    cobb_check_index
     default=$2
     if [ -z "$(git remote)" ]; then
       freshness=no-remotes
@@ -89,6 +91,7 @@ case ${1:-} in
     ;;
   verify)
     [ $# -eq 2 ] && [ -f "$2" ] || usage
+    cobb_check_index
     pin_file=$2
     if [ "$(git branch --show-current)" = "$(field BRANCH)" ]; then pass "branch unchanged"; else fail "branch changed"; fi
     if [ "$(git rev-parse HEAD)" = "$(field HEAD)" ]; then pass "HEAD unchanged"; else fail "HEAD changed"; fi

@@ -10,6 +10,7 @@
 # index, and branches stay unchanged. The only other writes are git's worktree records and objects.
 # Apply a patch in the main checkout with `git apply --binary <file>`.
 set -euo pipefail
+source "$(dirname "$0")/review-source.sh"
 cd "$(git rev-parse --show-toplevel)"
 top=$(pwd -P)
 
@@ -51,15 +52,18 @@ owned_checkout() {
   snapshot=$(sed -n '3p' "$marker")
   [ "$(git -C "$dir" rev-parse HEAD)" = "$snapshot" ] || reject "checkout HEAD changed; preserve and inspect its commits"
   [ -z "$(git -C "$dir" branch --show-current)" ] || reject "checkout is no longer detached"
+  cobb_check_index "$dir"
 }
 
 case $mode in
   create)
     [ ! -e "$dir" ] || { echo "ERROR=$dir already exists" >&2; exit 2; }
+    cobb_check_index
     index=$(mktemp)
     trap 'rm -f "$index"' EXIT
     real_index=$(git rev-parse --git-path index)
-    if [ -f "$real_index" ]; then cp "$real_index" "$index"; else rm -f "$index"; fi
+    # Preserve the timestamp so Git rechecks same-size edits made as the index was written.
+    if [ -f "$real_index" ]; then cp -p "$real_index" "$index"; else rm -f "$index"; fi
     GIT_INDEX_FILE=$index git add -A
     tree=$(GIT_INDEX_FILE=$index git write-tree)
     rm -f "$index"

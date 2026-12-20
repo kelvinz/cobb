@@ -12,6 +12,7 @@
 # exits 1 when any of them changed. Neither changes files, the index, or branches.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+source "$here/review-source.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 usage() {
@@ -33,6 +34,7 @@ pin() {
     esac
   done
 
+  cobb_check_index
   local freshness branch head kind upstream base_ref source base_hash out
   if [ -z "$(git remote)" ]; then
     freshness=no-remotes
@@ -92,6 +94,7 @@ pin() {
 verify() {
   local file=${1:-} failed=0 base_ref now
   [ -f "$file" ] || usage
+  cobb_check_index
   field() { sed -n "s/^$1=//p" "$file"; }
   if [ "$(git branch --show-current)" = "$(field BRANCH)" ]; then echo "PASS branch unchanged"; else echo "FAIL branch changed"; failed=1; fi
   if [ "$(git rev-parse HEAD)" = "$(field HEAD)" ]; then echo "PASS HEAD unchanged"; else echo "FAIL HEAD changed"; failed=1; fi
