@@ -352,6 +352,8 @@ class InitAndCheck(Project):
         self.assertIsInstance(names["edna"]["tools"]["antigravity"]["installed"], bool)
         self.assertEqual(report["api_keys"], {"GEMINI_API_KEY": False, "OPENAI_API_KEY": False})
         self.assertEqual(report["warnings"], [])
+        self.assertIn("no built-in", names["arya"]["approval_notice"])
+        self.assertNotIn("approval_notice", names["skyler"])
         self.assertEqual(report["backend"], {"name": "hc", "ready": True, "problem": None, "not_applied": []})
         self.assertEqual(report["session"], {"harness": None, "model": None, "inside": None})
         self.assertEqual(self.check({"HC_TERMINAL_ID": "t0"})["session"],
@@ -400,13 +402,15 @@ class InitAndCheck(Project):
 class LaunchArgs(unittest.TestCase):
     def test_flags_per_harness(self):
         self.assertEqual(agentcy.launch_args({"harness": "claude", "model": "opus", "effort": "high"}),
-                         ["--model", "opus", "--effort", "high"])
+                         ["--model", "opus", "--effort", "high", "--permission-mode", "default"])
         self.assertEqual(agentcy.launch_args({"harness": "codex", "model": "gpt-6", "effort": "low"}),
-                         ["--model", "gpt-6", "-c", "model_reasoning_effort=low", "--no-daemon"])
+                         ["--model", "gpt-6", "-c", "model_reasoning_effort=low",
+                          "--ask-for-approval", "on-request", "-c", 'approvals_reviewer="user"', "--no-daemon"])
         self.assertEqual(agentcy.launch_args({"harness": "pi", "model": "glm", "effort": "max", "args": ["--x"]}),
                          ["--model", "glm", "--thinking", "max", "--x"])
-        self.assertEqual(agentcy.launch_args({"harness": "agy", "model": "gemini-3.8-flash-high", "effort": "high"}),
-                         ["--model", "gemini-3.8-flash-high", "--effort", "high"])
+        args = agentcy.launch_args({"harness": "agy", "model": "gemini-3.8-flash-high", "effort": "high"})
+        self.assertEqual(args[:-1], ["--model", "gemini-3.8-flash-high", "--effort", "high", "--settings"])
+        self.assertEqual(json.loads(args[-1]), {"agentMode": "", "toolPermission": "request-review"})
 
     def test_auto_approve_adds_each_harness_mode(self):
         def auto(harness):
@@ -415,7 +419,7 @@ class LaunchArgs(unittest.TestCase):
         self.assertEqual(auto("codex"), ["--approve-for-me", "--no-daemon", "--x"])
         self.assertEqual(auto("agy"), ["--mode", "auto", "--x"])
         self.assertEqual(auto("pi"), ["--x"])
-        self.assertEqual(agentcy.launch_args({"harness": "claude", "approve": "ask"}), [])
+        self.assertEqual(agentcy.launch_args({"harness": "claude", "approve": "ask"}), ["--permission-mode", "default"])
         self.assertEqual(agentcy.launch_errors("a", {"harness": "claude", "approve": "yes"}), ["a: approve must be one of ask, auto"])
         self.assertEqual(agentcy.launch_errors("a", {"harness": "omp", "approve": "auto"}),
                          ["a: agentcy knows no auto mode for omp; put its flag in args"])
@@ -434,11 +438,50 @@ class LaunchArgs(unittest.TestCase):
         self.assertEqual(agentcy.launch(agent, "codex")["approve"], "ask")
 
     def test_default_values_leave_the_harness_setting(self):
-        self.assertEqual(agentcy.launch_args({"harness": "claude", "model": "default", "effort": ""}), [])
+        self.assertEqual(agentcy.launch_args({"harness": "claude", "model": "default", "effort": ""}),
+                         ["--permission-mode", "default"])
         self.assertEqual(agentcy.launch_args({"harness": "omp", "args": ["--model", "m"]}), ["--model", "m"])
 
 
 class SpawnSendClose(Project):
+    def test_ask_applies_to_the_effective_harness_and_tool(self):
+        self.config(lambda cfg: cfg["agents"]["edna"]["tools"]["codex"].update(approve="ask"))
+        done = self.cli("spawn", "edna", "--tool", "codex")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('approvals_reviewer="user"', self.started()[-1])
+        self.assertNotIn("--approve-for-me", self.started()[-1])
+        self.config(lambda cfg: cfg["agents"]["skyler"].update(approve="ask"))
+        self.assertEqual(self.cli("spawn", "skyler").returncode, 0)
+        self.assertIn("--permission-mode", self.started()[-1])
+
+    def test_approval_overrides_cannot_silently_change_the_mode(self):
+        for name, args in (("skyler", ["--permission-mode=auto"]), ("skyler", ["--dangerously-skip-permissions"]),
+                           ("edna", ["--approve-for-me"]), ("edna", ["-c", 'approvals_reviewer="auto_review"']),
+                           ("edna", ["-anever"]), ("edna", ["--yolo"])):
+            with self.subTest(name=name, args=args):
+                self.config(lambda cfg: cfg["agents"][name].update(approve="ask", args=args))
+                done = self.cli("spawn", name)
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn("approve", done.stderr)
+                self.assertEqual(self.started(), [])
+        self.config(lambda cfg: cfg["agents"]["edna"]["tools"]["antigravity"].update(approve="ask", args=["--mode", "auto"]))
+        done = self.cli("spawn", "edna", "--tool", "antigravity")
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("approve", done.stderr)
+        self.assertEqual(self.started(), [])
+
+    def test_unsupported_approval_is_visible_without_disabling_custom_harnesses(self):
+        for harness in ("pi", "custom"):
+            with self.subTest(harness=harness):
+                self.config(lambda cfg: cfg["agents"]["arya"].update(harness=harness, approve="ask",
+                                                                    model="default", effort="default", args=["--extra"]))
+                arya = next(a for a in self.check()["agents"] if a["name"] == "arya")
+                done = self.cli("spawn", "arya")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(harness, arya["approval_notice"])
+                self.assertEqual(json.loads(done.stdout)["approval_notice"], arya["approval_notice"])
+                self.assertEqual(self.started()[-1], [harness, "--extra"])
+
     def brief(self, name="brief.md", text="Do the work.\n"):
         path = self.root / name
         path.write_text(text)
@@ -1007,6 +1050,7 @@ class WithoutInit(Project):
         self.assertFalse(any(h["access_verified"] for h in report["harnesses"]))
         self.assertEqual([row["name"] for row in report["agents"]], ["arya", "skyler"])
         menu = report["menu"]
+        self.assertIn("pi has no built-in permission prompts", menu)
         self.assertIn("pi · zai/glm-5.3-flash · max  (3:4:7)", menu)
         self.assertIn("claude · claude-opus-5-5 · high  (1:2:3)", menu)
         self.assertIn("    models:   1 claude-fable-5-2  2 claude-opus-5-5", menu)
@@ -1225,6 +1269,7 @@ class T3Code(Project):
 
     def test_auto_chooses_t3_inside_a_t3_thread(self):
         report = self.check()
+        self.assertIn("inherit", next(a for a in report["agents"] if a["name"] == "arya")["approval_notice"])
         self.assertEqual(report["backend"], {"name": "t3", "ready": True, "problem": None, "not_applied": ["args"]})
         self.assertEqual(report["session"], {"harness": "claude", "model": "claude-opus-5-5", "inside": "t3"})
         # Edna's codex and antigravity tools keep their harness's own model, which T3 Code cannot choose.
@@ -1241,7 +1286,9 @@ class T3Code(Project):
     def test_spawn_gives_the_delegate_task_call(self):
         done = self.cli("spawn", "arya")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), {"agent": "arya", "tool": None, "status": "delegate", "delegate_task": {
+        result = json.loads(done.stdout)
+        self.assertIn("inherit", result.pop("approval_notice"))
+        self.assertEqual(result, {"agent": "arya", "tool": None, "status": "delegate", "delegate_task": {
             "title": "agentcy: arya", "task": agentcy.GREETING, "mode": "wait",
             "target": {"providerInstanceId": "pi", "model": "zai/glm-5.3-flash", "options": {"thinking": "max"}}}})
         self.config(lambda cfg: cfg["agents"]["skyler"].update(approve="ask", effort="default"))
@@ -1258,7 +1305,9 @@ class T3Code(Project):
                 self.assertIn(text, refused.stderr)
 
     def test_spawn_with_a_thread_records_this_sessions_subagent(self):
-        self.assertEqual(self.spawn(), {"name": "arya", "tool": None, "harness": "pi", "address": "child1",
+        result = self.spawn()
+        self.assertIn("inherit", result.pop("approval_notice"))
+        self.assertEqual(result, {"name": "arya", "tool": None, "harness": "pi", "address": "child1",
                                         "reach": "https://t3.test/child1", "status": "ready"})
         self.assertEqual(self.state()["agents"]["arya"]["address"], "child1")
         self.assertEqual(self.spawn(thread="child2")["name"], "arya2")

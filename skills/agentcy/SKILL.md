@@ -45,6 +45,7 @@ Keep every message short, in your voice, and in everyday words: say the team's o
    - Invalid config: show the errors, read `references/config.md`, and fix them with the user.
    - `backend.ready` is false: show the user `backend.problem`, and stop. `check` picks the backend from where this session runs: `t3` in a T3 Code thread, `hc` otherwise; `backend` in `agentcy.json` can fix one. `hc` needs herdr-core, which the Herdr app installs; `t3` needs this project in T3 Code.
    - `backend.not_applied` is not empty: tell the user once that this backend starts the agents without those settings from `agentcy.json`.
+   - Tell the user once about each `approval_notice` for the agents and tools you plan to use. If a user requires supervision, resolve any gap before launch.
    - `warnings` is not empty: show each one to the user, and fix it with them before work starts.
 2. **Session check**, skipped when your own entry in `check` shows `(this session)` (no recorded setting) or when your prompt says this session was started with the recorded setting. Compare this session with your own entry in `check`: `session.harness` with your harness, and your model and effort as you know them yourself. A null field in `session` means the backend cannot see it (`hc` never sees the model); it is not a mismatch. When any differs or you cannot tell, ask the user: `0` hand off to the recorded setting (recommended: the user chose it for orchestrating, and this session reads the whole run again on every turn), or `1` work here as you are. In T3 Code, `spawn` refuses the orchestrator: to hand off, tell the user what its error names (a new thread with your recorded setting and the same request), and stop. Otherwise, to hand off, run `spawn <your agent name>`, handle a `blocked` or `starting` start as in step 3, then `handoff <name> "<the user's arguments, unchanged>"`. Tell the user where the task is now: the `reach` that `spawn` printed. Then stop.
 3. Read your own lessons file, under your agent name in `lessons` in the `check` output. Apply the lessons that bear on this request; the repository and the user win over a lesson. Each agent gets its own lessons from `send`.
@@ -82,7 +83,7 @@ Done when the user has approved the plan.
 
 ## 3. Spawn and brief
 
-For each workstream, run `spawn <agent>` first; an agent without a setting needs `references/settings.md` first. It prints the agent's name, its address (an `hc` terminal such as `t12`, or a T3 Code thread id), `reach` (how the user opens it), and a status.
+Before launch, confirm the agent and tool still use the settings the user approved. Resolve unexpected changes first. For each workstream, run `spawn <agent>` first; an agent without a setting needs `references/settings.md` first. It prints the agent's name, its address (an `hc` terminal such as `t12`, or a T3 Code thread id), `reach` (how the user opens it), and a status.
 
 In T3 Code, `spawn <agent>` prints status `delegate` and a `delegate_task` object instead, because only your session can start a subagent. Call your `delegate_task` tool with exactly those fields. Then run `spawn <agent> --thread <childThreadId>`, with the same `--tool`, to get the name. Use `delegate_task` only for this: `send`, `wait`, `read`, and `close` handle the agent after that.
 

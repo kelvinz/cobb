@@ -49,12 +49,24 @@ FLAGS = {
     "pi": lambda model, effort: ["--model", model] * bool(model) + ["--thinking", effort] * bool(effort),
 }
 FLAGS["agy"] = FLAGS["claude"]  # Antigravity CLI: --model and --effort (low|medium|high|xhigh|max)
-# "approve": "auto" starts the harness in its own reviewed auto mode; "ask" (the default) adds no flag.
+# Set both modes explicitly under hc. Some interactive CLIs default to automatic approval.
+ASK = {
+    "claude": ["--permission-mode", "default"],
+    "codex": ["--ask-for-approval", "on-request", "-c", 'approvals_reviewer="user"'],
+    "agy": ["--settings", '{"agentMode":"","toolPermission":"request-review"}'],
+}
 AUTO = {
     "claude": ["--permission-mode", "auto"],
     "codex": ["--approve-for-me"],
     "agy": ["--mode", "auto"],
     "pi": [],  # pi has no approval prompts
+}
+# A second mode in args can override the requested one or keep the CLI from starting.
+MODE_FLAGS = {
+    "claude": {"--permission-mode", "--dangerously-skip-permissions"},
+    "codex": {"--ask-for-approval", "--approve-for-me", "--not-so-yolo", "--yolo",
+              "--dangerously-bypass-approvals-and-sandbox"},
+    "agy": {"--mode", "--dangerously-skip-permissions"},
 }
 APPROVE = ("ask", "auto")
 # Thinking levels per harness, from each one's --help. Codex takes its levels from its model cache.
@@ -281,12 +293,43 @@ def launch(agent: dict, tool_name: str | None = None) -> dict:
     return {**{key: agent[key] for key in LAUNCH if key in agent}, **{key: tool[key] for key in LAUNCH if key in tool}}
 
 
+def approval_notice(spec: dict, t3: bool) -> str | None:
+    """Explain the limits of this launch before a user relies on its approval setting."""
+    harness = spec.get("harness")
+    if not harness or harness == "(this session)":
+        return None
+    if t3:
+        if spec.get("approve") == "auto":
+            return "T3 Code agents inherit the parent's mode for auto."
+    elif harness == "pi":
+        return "pi has no built-in permission prompts. Agentcy cannot set who approves actions."
+    elif harness not in ASK:
+        return f"Agentcy cannot set who approves actions for {harness}. Check its settings and args."
+    return None
+
+
+def approval_args(spec: dict) -> list[str]:
+    harness = spec["harness"]
+    mode = spec.get("approve", "ask")
+    for arg in spec.get("args", []):
+        flag = arg.split("=", 1)[0]
+        conflict = flag in MODE_FLAGS.get(harness, ())
+        if harness == "codex":
+            # -a can take an attached value. -c and --config can pass a separate key=value.
+            key = re.sub(r"^(?:-c=?|--config=)", "", arg).partition("=")[0].strip()
+            conflict |= arg.startswith("-a") or key in ("approval_policy", "approvals_reviewer")
+        if harness == "agy" and mode == "ask":
+            conflict |= flag == "--settings"
+        if conflict:
+            raise Fail(f"{harness}: set the approval mode with approve. Remove the conflicting option from args.")
+    return (AUTO if mode == "auto" else ASK).get(harness, [])
+
+
 def launch_args(spec: dict) -> list[str]:
     model = "" if spec.get("model", "") in DEFAULT else spec["model"]
     effort = "" if spec.get("effort", "") in DEFAULT else spec["effort"]
     flags = FLAGS.get(spec["harness"], lambda m, e: [])(model, effort)
-    auto = AUTO[spec["harness"]] if spec.get("approve") == "auto" else []
-    return flags + auto + ALWAYS.get(spec["harness"], []) + spec.get("args", [])
+    return flags + approval_args(spec) + ALWAYS.get(spec["harness"], []) + spec.get("args", [])
 
 
 def orchestrator(cfg) -> dict:
@@ -810,6 +853,7 @@ def menu_text(rows: list[dict], menu: list[dict]) -> str:
         if row.get("warning"):
             text += f"  — {row['warning']}"
         lines.append(text)
+    lines.extend(dict.fromkeys(row["approval_notice"] for row in rows if row.get("approval_notice")))
     lines.append("")
     for number, entry in enumerate(menu, 1):
         lines.append(f"{number} {entry['harness']} (models: {entry['model_source']})")
@@ -845,8 +889,10 @@ def cmd_options(args):
         agent = cfg["agents"][name]
         now = setting(agent) or None
         reason = unavailable(now, menu, t3) if now else None
+        pick = picks.get(name, None if reason else now)
         rows.append({"name": name, "role": agent["role"], "use": agent.get("use"), "tools": agent.get("tools", {}),
-                     "now": now, "recommended": picks.get(name, None if reason else now),
+                     "now": now, "recommended": pick,
+                     "approval_notice": approval_notice({**agent, **pick}, t3) if pick else None,
                      "warning": f"saved setting: {reason}; keep it or change it with the user" if reason else None})
     print(json.dumps({"backend": "t3" if t3 else "hc", "harnesses": menu, "agents": rows,
                       "menu": menu_text(rows, menu)}, indent=2))
@@ -896,7 +942,7 @@ def cmd_set(args):
         rest = {key: value for key, value in agent.items() if key not in SETTING}
         head = {key: rest.pop(key) for key in ("role", "use") if key in rest}
         cfg["agents"][name] = agent = {**head, **picked(name, answer, menu), **rest}  # the template's order
-        saved[name] = describe(launch(agent))
+        saved[name] = describe(launch(agent), backend_name(cfg) == "t3")
     errors = validate(cfg)
     if errors:
         raise Fail("\n".join(errors))
@@ -938,7 +984,7 @@ def feedback_report(root: Path) -> dict:
     return {"path": str(path), "waiting": sum(line.startswith("- ") for line in lines)}
 
 
-def describe(spec: dict) -> dict:
+def describe(spec: dict, t3: bool) -> dict:
     """How an agent or tool starts. model_listed is false when the harness lists its models
     and this one is not among them, and null when the harness cannot list them.
     harness is null without init, until the user picks the setting for spawn."""
@@ -946,9 +992,13 @@ def describe(spec: dict) -> dict:
         return {"harness": None}
     model = spec.get("model", "default")
     listed = None if model in DEFAULT else listed_models(spec["harness"])
-    return {"harness": spec["harness"], "model": model,
+    info = {"harness": spec["harness"], "model": model,
             "effort": spec.get("effort", "default"), "approve": spec.get("approve", "ask"),
             "installed": bool(shutil.which(spec["harness"])), "model_listed": None if listed is None else model in listed}
+    notice = approval_notice(spec, t3)
+    if notice:
+        info["approval_notice"] = notice
+    return info
 
 
 def cmd_check(args):
@@ -956,22 +1006,23 @@ def cmd_check(args):
     cfg = load(root)
     chosen = backend(cfg, False)
     name_of = backend_name(cfg)
+    t3 = name_of == "t3"
     problem = chosen.problem()
     session = chosen.session() if not problem else {}
     rows, warnings = [], []
     for name, agent in cfg["agents"].items():
         row = {"name": name, "role": agent["role"]}
         if agent["role"] == "orchestrator":
-            row |= describe(launch(agent)) if "harness" in agent else {"harness": "(this session)"}
+            row |= describe(launch(agent), t3) if "harness" in agent else {"harness": "(this session)"}
         else:
-            row |= {"use": agent["use"], **describe(launch(agent))}
+            row |= {"use": agent["use"], **describe(launch(agent), t3)}
             if agent.get("tools"):
-                row["tools"] = {tool: {"use": spec["use"], **describe(launch(agent, tool))}
+                row["tools"] = {tool: {"use": spec["use"], **describe(launch(agent, tool), t3)}
                                 for tool, spec in agent["tools"].items()}
         for where, info in [(name, row), *((f"{name}.tools.{t}", i) for t, i in row.get("tools", {}).items())]:
             if info.get("model_listed") is False:
                 warnings.append(f"{where}: {info['harness']} does not list model {info['model']}")
-            if name_of == "t3" and info["harness"] not in ("(this session)", None) and t3_problem(info):
+            if t3 and info["harness"] not in ("(this session)", None) and t3_problem(info):
                 warnings.append(f"{where}: {t3_problem(info)}")
         rows.append(row)
     # Lessons load by agent name, so a file under another name, such as a copy's (arya2.md), is never read.
@@ -982,7 +1033,7 @@ def cmd_check(args):
         "agents": rows,
         "warnings": warnings,
         "backend": {"name": name_of, "ready": not problem, "problem": problem,
-                    "not_applied": T3_NOT_APPLIED if name_of == "t3" else []},
+                    "not_applied": T3_NOT_APPLIED if t3 else []},
         "session": {"harness": session.get("harness"), "model": session.get("model"), "inside": name_of if session else None},
         "api_keys": {key: bool(os.environ.get(key)) for key in MEDIA_KEYS.values()},
         "lessons": lesson_report(root, cfg),
@@ -1137,9 +1188,14 @@ def cmd_spawn(args):
     if t3 and agent["role"] == "orchestrator":
         raise Fail(f"in T3 Code, start a new thread with {spec['harness']}, model {spec.get('model', 'default')}, "
                    f"effort {spec.get('effort', 'default')}, and give it the same /agentcy request")
+    result = {"tool": args.tool}
+    notice = approval_notice(spec, t3)
+    if notice:
+        result["approval_notice"] = notice
     if t3 and not args.thread:
         # Only this session can start a subagent: it makes this call, then runs spawn with --thread.
-        print(json.dumps({"agent": key, "tool": args.tool, "status": "delegate", "delegate_task": hc.delegate(key, spec)}))
+        result.update(agent=key, status="delegate", delegate_task=hc.delegate(key, spec))
+        print(json.dumps(result))
         return
     state = load_state(root)
     # A copy is arya2, arya3, ...: no dash, so it never looks like a brief number such as arya-2.md.
@@ -1159,8 +1215,8 @@ def cmd_spawn(args):
     if not args.dry_run:
         state["agents"][name] = {"agent": key, "tool": args.tool, "address": address, "turns": 0, "rules": None}
         save_state(root, state)
-    print(json.dumps({"name": name, "tool": args.tool, "harness": spec["harness"], "address": address,
-                      "reach": hc.reach(address), "status": status}))
+    result.update(name=name, harness=spec["harness"], address=address, reach=hc.reach(address), status=status)
+    print(json.dumps(result))
 
 
 def configured(cfg, name, worker) -> dict:
