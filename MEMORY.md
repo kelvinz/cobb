@@ -1,1 +1,0 @@
-- Keep Cobb and Agentcy usable with any model, agent, or harness. Keep tool-specific details in adapters so neither workflow depends on one provider.
