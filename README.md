@@ -124,6 +124,8 @@ The skill drives `skills/agentcy/scripts/agentcy.py` (`init`, `check`, `options`
 ## Repository layout
 
 ```
+scripts/check.sh              # all four offline test suites
+.github/workflows/check.yml   # runs the same command on pull requests
 skills/agentcy/               # the agent-team skill (needs hc or T3 Code)
   SKILL.md                    # the orchestrator loop and guardrails
   references/
@@ -171,7 +173,8 @@ AGENTS.md                     # rules for agents working in this repository
 - `AGENTS.md` holds the rules for agents in this repository: writing style, memory, simplicity, and verification.
 - Each rule lives in one file. `SKILL.md` holds only routing and the shared guardrails; a phase file holds that phase's rules. Change a rule where it lives, and point to it from other files.
 - Keep the skill agent-agnostic: no instruction that only one agent can follow.
-- Git helpers live in `skills/cobb/scripts/`. Checks can fetch remote refs or write Git objects; baseline saves scratch records; worktree creates working-state snapshots, stages private-copy changes, and removes owned checkouts. The phase file states the rule and the checks that still need agent judgement. If a helper cannot safely check the state, apply the rule by hand and report the limitation. After a script change, run `bash tests/scripts.sh`; after an eval-harness change, also run `python3 tests/evals.py`. Both take seconds and cost nothing.
+- Git helpers live in `skills/cobb/scripts/`. They can fetch remote refs, write Git objects and manage private checkouts. If a helper is unavailable, check the same conditions by hand and report the limitation. Stop when a check finds a problem.
+- Run `bash scripts/check.sh` to check both skills offline with Bash, Git and Python 3. This runs `tests/scripts.sh`, `tests/skill.py`, `tests/agentcy.py` and `tests/evals.py`. It reports all failed suites and removes its temporary files. Pull requests run the same command. Live evaluations and the Agentcy lab are separate.
 - After an agentcy change, run `python3 tests/agentcy.py`. It uses a fake `hc`, `t3`, and `pi` on `PATH`, so it starts no agent and calls no image API.
 - To try agentcy live, run `python3 tests/agentcy_lab.py`. It copies `tests/agentcy-lab/` to a new temp folder outside this repository (so the session loads no cobb instructions), commits it, links the skill as a skills.sh project install does, and starts `claude` there in `hc`. The harness loads only this working copy of the skill, not a user-level agentcy install: Claude starts without your user settings, pi starts with skill discovery off, and Codex starts with each installed copy (in `~/.agents/skills` and the Codex home) switched off. agy needs no flag, because a project skill there wins over a user-level one. In the Herdr app it opens as a new tab; elsewhere, use `hc attach <address>`. Run `/agentcy init` there, then give Donna a task. Each run starts clean, and the script prints the command that removes its folder when you finish; each agent it starts uses your plans.
 - Run `python3 tests/skill.py` after changing bundled paths. It checks literal `references/...` and `scripts/...` pointers from each skill root under `skills/`, and in an isolated copy of `skills/cobb/`. It skips fenced examples, placeholders, and user-project paths; it does not check external URLs or dynamically described paths. Missing files, parent traversal, escaping symlinks, and unreadable inputs fail the check.
