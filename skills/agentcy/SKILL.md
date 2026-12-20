@@ -10,7 +10,7 @@ disable-model-invocation: true
 The first word of the arguments picks the mode:
 
 - `init`: set up the team for this project, or go through its settings again. Read `references/init.md` and follow it.
-- `learn`: turn the waiting feedback into lessons. Read `references/learn.md` and follow it.
+- `learn` — turn feedback into lessons and propose checks for repeated mistakes. Read `references/learn.md` and follow it.
 - The name of an agent in `agentcy.json` other than the orchestrator: the rest is a **direct** request to that agent. Read `references/direct.md` and follow it.
 - Anything else: the whole text is the user's request (a leading orchestrator name, such as `donna`, is dropped). Follow steps 1–7.
 - Nothing: show these four forms and stop.
@@ -49,7 +49,7 @@ Keep every message short, in your voice, and in everyday words: say the team's o
    - `warnings` is not empty: show each one to the user, and fix it with them before work starts.
 2. **Session check**, skipped when your own entry in `check` shows `(this session)` (no recorded setting) or when your prompt says this session was started with the recorded setting. Compare this session with your own entry in `check`: `session.harness` with your harness, and your model and effort as you know them yourself. A null field in `session` means the backend cannot see it (`hc` never sees the model); it is not a mismatch. When any differs or you cannot tell, ask the user: `0` hand off to the recorded setting (recommended: the user chose it for orchestrating, and this session reads the whole run again on every turn), or `1` work here as you are. In T3 Code, `spawn` refuses the orchestrator: to hand off, tell the user what its error names (a new thread with your recorded setting and the same request), and stop. Otherwise, to hand off, run `spawn <your agent name>`, handle a `blocked` or `starting` start as in step 3, then `handoff <name> "<the user's arguments, unchanged>"`. Tell the user where the task is now: the `reach` that `spawn` printed. Then stop.
 3. Read your own lessons file, under your agent name in `lessons` in the `check` output. Apply the lessons that bear on this request; the repository and the user win over a lesson. Each agent gets its own lessons from `send`.
-4. When `feedback.waiting` is 7 or more, tell the user once that `/agentcy learn` turns it into lessons. When `unread_lessons` is not empty, tell the user once that `/agentcy learn` moves those lessons to an agent that reads them.
+4. When `feedback.waiting` is 7 or more, tell the user once that `/agentcy learn` turns feedback into lessons and proposed checks. When `unread_lessons` is not empty, tell the user once that `/agentcy learn` moves those lessons to an agent that reads them.
 5. When the request needs no team (a direct answer, a one-line change), say so and offer to do it outside agentcy.
 
 ## 2. Plan
