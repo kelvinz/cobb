@@ -2,8 +2,10 @@
 
 Two agent skills for ongoing product development:
 
-- **`cobb`** (`skills/cobb/`) — one skill for the product-development phases. You call it with a subcommand, such as `/cobb prd`, `/cobb implement`, or `/cobb commit`, and it runs that phase under shared guardrails. The phases are reference files that load on demand, not separate skills. The skill is agent-agnostic: it is installed for many agents, so every instruction in it must work for any of them.
+- **`cobb`** (`skills/cobb/`) — one skill for the product-development phases. You call it with a subcommand, such as `/cobb prd`, `/cobb implement`, or `/cobb commit`, and it runs that phase under shared guardrails. The phases are reference files that load on demand, not separate skills.
 - **`agentcy`** (`skills/agentcy/`) — Agent C's agency: your session becomes the orchestrator of a team of agents that plan, build, review, and learn, each in its own herdr-core (`hc`) terminal or T3 Code subagent thread. It needs `hc`, which the Herdr app installs, or T3 Code; see [agentcy](#agentcy) below.
+
+Both skills use the same workflow rules across models and harnesses. Adapters handle tool-specific settings.
 
 ## Install
 
@@ -172,7 +174,7 @@ AGENTS.md                     # rules for agents working in this repository
 
 - `AGENTS.md` holds the rules for agents in this repository: writing style, memory, simplicity, and verification.
 - Each rule lives in one file. `SKILL.md` holds only routing and the shared guardrails; a phase file holds that phase's rules. Change a rule where it lives, and point to it from other files.
-- Keep the skill agent-agnostic: no instruction that only one agent can follow.
+- Keep both skills usable with any model, agent or harness. Put tool-specific details in adapters.
 - Git helpers live in `skills/cobb/scripts/`. They can fetch remote refs, write Git objects and manage private checkouts. If a helper is unavailable, check the same conditions by hand and report the limitation. Stop when a check finds a problem.
 - Run `bash scripts/check.sh` to check both skills offline with Bash, Git and Python 3. This runs `tests/scripts.sh`, `tests/skill.py`, `tests/agentcy.py` and `tests/evals.py`. It reports all failed suites and removes its temporary files. Pull requests run the same command. Live evaluations and the Agentcy lab are separate.
 - After an agentcy change, run `python3 tests/agentcy.py`. It uses a fake `hc`, `t3`, and `pi` on `PATH`, so it starts no agent and calls no image API.
