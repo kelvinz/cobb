@@ -61,6 +61,7 @@ case ${1:-} in
     echo "BRANCH=$branch"
     echo "BRANCH_KIND=base"
     echo "HEAD=$head"
+    cobb_review_policy "$head"
     if [ "$branch" = "$default" ]; then pass "branch: on the default branch $default"; else fail "branch: on '$branch', not the default branch $default"; fi
     busy=""
     for marker in MERGE_HEAD CHERRY_PICK_HEAD rebase-merge rebase-apply; do

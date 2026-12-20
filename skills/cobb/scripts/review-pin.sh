@@ -85,6 +85,7 @@ pin() {
   echo "BASE_REF=$base_ref"
   echo "BASE_SOURCE=$source"
   echo "BASE_HASH=$base_hash"
+  cobb_review_policy "$base_hash"
   echo "MERGE_BASE=$(git merge-base "$base_hash" "$head" 2> /dev/null || echo none)"
   if git merge-base --is-ancestor "$base_hash" "$head"; then echo "BASE_IS_ANCESTOR=yes"; else echo "BASE_IS_ANCESTOR=no"; fi
   if [ "$head" = "$base_hash" ]; then echo "RANGE_EMPTY=yes"; else echo "RANGE_EMPTY=no"; fi

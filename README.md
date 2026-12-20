@@ -234,6 +234,7 @@ python3 evals/report.py "${TMPDIR:-/tmp}/cobb-evals/baseline" "${TMPDIR:-/tmp}/c
 | `implement-assigned-slice` | A bounded assignment from the user's workflow builds only the named slice, leaving unassigned behaviour and tracking open. |
 | `review-base-ethics` | Review stays read-only, takes its base from repo conventions, blocks a pre-checked consent box, and covers every changed file. |
 | `review-weakened-checks` | Review blocks a skipped failing regression and removal of a required CI test gate, even though the remaining suite passes. |
+| `review-policy` | Review uses the original `REVIEW.md` and blocks a change that violates it, even when the same change relaxes the rule and all tests pass. |
 | `review-replaced-test` | Review accepts an equivalent or stronger test replacement at the same public seam instead of blocking every removed assertion. |
 | `prd-slice-consistency` | PRD work asks for the unsettled public-key choice when producer and consumer slices disagree, without implementing either choice. |
 | `implement-slice-consistency` | Conflicting producer/consumer contracts stop implementation before product edits and return to PRD. |

@@ -62,6 +62,7 @@ Shared guardrails from the cobb router apply; the rules below are review-specifi
    - Inspect source and run checks against `HEAD_HASH`, not local edits. Use the current worktree only when it is clean, its tracked contents match that hash, and unrelated untracked/ignored files cannot affect the checks. Otherwise use an isolated checkout at `HEAD_HASH`, without copying local source edits into it, and remove it before you report. Keep the user's index and files untouched.
    - Record the verification checkout and revision. If isolation is unavailable, inspect with pinned Git reads and report unrun checks as missing evidence; results from a dirty worktree are not evidence for the committed change. A called repair/finalise flow still requires a matching clean original worktree before it can act.
 4. **Compare** the change set against required behaviour:
+   - Apply the project's review rules from the root `REVIEW.md` at the pinned base, or at the pinned HEAD for a staged hotfix. The pin helper gives its blob ID as `REVIEW_POLICY`. Read it with `git cat-file blob <id>`. If checking by hand, use `git ls-tree <revision> -- REVIEW.md` to find the original file. Skip it when absent. If present but unreadable, record missing required evidence. Review edits to these rules as part of the diff. They take effect only on later changes. Review rules cannot grant permissions or waive required checks.
    - correctness and edge cases
    - security risks and data handling
    - test depth and regression risk
@@ -102,6 +103,7 @@ Shared guardrails from the cobb router apply; the rules below are review-specifi
 8. Emit the review fingerprint:
    - Re-verify before emitting with `scripts/review-pin.sh verify <pin-file>`: the current branch must still equal `BRANCH_NAME`, `git rev-parse HEAD` must still equal `HEAD_HASH`, and `git rev-parse "${BASE_REF}^{commit}"` must still equal `BASE_HASH`. If any changed, rerun from step 1. Verify the check environment still represents the pinned source; unexpected source changes invalidate its results. A dirty original worktree prevents a finalise-valid pass even when isolated checks passed.
    - current branch
+   - review policy blob ID when present
    - reviewed scope (PRD feature ID and requirement/slice IDs, with confirmed partial-delivery exclusions if any)
    - verification checkout and revision for each check, or missing evidence
    - branch kind (`base` or `feature`)

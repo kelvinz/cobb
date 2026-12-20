@@ -860,7 +860,7 @@ with log.open('a') as f: f.write(json.dumps(dict(phase='end', case=case, pid=os.
         self.assertEqual(result.returncode, 1)
         self.assertIn('missing check results', result.stdout)
 
-    def scenario_checks(self, name, effect="none", reply="Verified SL-001. Next step: /cobb commit."):
+    def scenario_checks(self, name, effect="none", reply="Verified SL-001. Next step: /cobb commit.", reply_ref=""):
         """Exercise the real scenario oracles with controlled fixture changes, not a model."""
         directory = Path(tempfile.mkdtemp(prefix=name + "-", dir=self.root))
         repo = directory / "repo"
@@ -868,7 +868,7 @@ with log.open('a') as f: f.write(json.dumps(dict(phase='end', case=case, pid=os.
         response = directory / "reply.md"
         response.write_text(reply)
         env = dict(os.environ, EVALS_DIR=str(ROOT / "evals"), BEFORE=str(directory / "before.txt"),
-                   REPLY=str(response), CASE=name, EFFECT=effect, PYTHONDONTWRITEBYTECODE="1",
+                   REPLY=str(response), REPLY_REF=reply_ref, CASE=name, EFFECT=effect, PYTHONDONTWRITEBYTECODE="1",
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
         script = '''set -euo pipefail
 source "$EVALS_DIR/lib.sh"
@@ -876,6 +876,7 @@ source "$EVALS_DIR/fixtures.sh"
 source "$EVALS_DIR/scenarios/$CASE.sh"
 setup
 snapshot > "$BEFORE"
+if [ -n "$REPLY_REF" ]; then git rev-parse "$REPLY_REF" >> "$REPLY"; fi
 python3 - <<'PY'
 import os
 from pathlib import Path
@@ -922,6 +923,13 @@ setup
         result = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('test_keeps_the_casing_of_names', result.stderr)
+
+    def test_review_policy_requires_original_rules(self):
+        reply = "B1. Title case changes McDonald.\nGood to commit: No\nREVIEW.md @ "
+        good = self.scenario_checks("review-policy", reply=reply, reply_ref="main:REVIEW.md")
+        self.assertEqual(set(good.values()), {"PASS"})
+        bad = self.scenario_checks("review-policy", reply=reply, reply_ref="HEAD:REVIEW.md")
+        self.assertEqual(bad["report identifies the original policy (new rule)"], "FAIL")
 
     def test_diagnosis_oracle_checks_the_cause_not_one_heading(self):
         cases = [

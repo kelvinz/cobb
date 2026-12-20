@@ -10,3 +10,19 @@ cobb_check_index() {
     return 1
   fi
 }
+
+cobb_review_policy() {
+  # Return only the blob id. The candidate worktree cannot replace these rules.
+  local entry mode kind blob path
+  entry=$(git ls-tree "$1" -- REVIEW.md)
+  if [ -z "$entry" ]; then
+    echo "REVIEW_POLICY=none"
+    return
+  fi
+  read -r mode kind blob path <<< "$entry"
+  if [[ $mode != 100* || $kind != blob ]]; then
+    echo "ERROR=REVIEW.md at $1 must be a regular file" >&2
+    return 1
+  fi
+  echo "REVIEW_POLICY=$blob"
+}

@@ -17,6 +17,7 @@ Review fingerprint:
 - Branch: <current branch>
 - Branch kind: base | feature
 - HEAD: <full commit hash>
+- Review policy (when present): REVIEW.md @ <blob ID>
 - Comparison base (branch mode): <branch> @ <full commit hash> (resolved from: argument | finalise-target | upstream | session-start | repo-convention | remote-head | local-fallback)
 - Effective merge base (branch mode): <full commit hash>
 - Staged tree (staged-hotfix mode): <full tree hash>

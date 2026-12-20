@@ -206,6 +206,27 @@ git commit -q -am main
 git merge -q other > /dev/null 2>&1 || true
 check "a merge in progress fails" 1 "FAIL in progress: MERGE_HEAD" bash "$S/hotfix-check.sh" pin main
 
+echo "review policy"
+new_repo policy
+echo original > REVIEW.md
+git add REVIEW.md
+check "a new staged policy is not in force" 0 '^REVIEW_POLICY=none$' bash "$S/hotfix-check.sh" pin main
+git commit -qm policy
+policy=$(git rev-parse HEAD:REVIEW.md)
+echo replacement > REVIEW.md
+git add REVIEW.md
+check "a hotfix uses the committed policy" 0 "^REVIEW_POLICY=$policy$" bash "$S/hotfix-check.sh" pin main
+git switch -qc feat/policy
+git commit -qm replacement
+check "a branch uses the pinned base policy" 0 "^REVIEW_POLICY=$policy$" bash "$S/review-pin.sh" pin --arg main
+git rm -q REVIEW.md
+git commit -qm delete
+check "a removed policy still applies" 0 "^REVIEW_POLICY=$policy$" bash "$S/review-pin.sh" pin --arg main
+ln -s file.txt REVIEW.md
+git add REVIEW.md
+git commit -qm link
+check "a policy link cannot redirect review to working files" 1 'REVIEW.md.*regular file' bash "$S/review-pin.sh" pin --arg HEAD
+
 echo "hidden worktree edits"
 for flag in assume-unchanged skip-worktree; do
   new_repo "hidden-$flag"
