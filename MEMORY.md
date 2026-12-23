@@ -1,0 +1,1 @@
+- Name only the newest model of each family or tier; replace an older version when a better one is out.

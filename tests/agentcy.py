@@ -125,7 +125,7 @@ FAKE_T3 = textwrap.dedent("""\
             sys.exit(0)
         out = []
     elif command == "show" and target == "mcp:self":  # the session's own thread
-        out = {"thread": thread(target, "claudeAgent", "claude-opus-5-5"), "messages": []}
+        out = {"thread": thread(target, "claudeAgent", "claude-opus-5-6"), "messages": []}
     elif command in ("show", "send") and target not in runs:
         print(f"Thread {target} is no longer available.", file=sys.stderr)
         sys.exit(1)
@@ -140,7 +140,7 @@ FAKE_T3 = textwrap.dedent("""\
 FAKE_PI = textwrap.dedent("""\
     #!/bin/sh
     printf 'provider      model           context\\n'
-    for model in openai-codex/gpt-6-astra openai-codex/gpt-6-luna openai-codex/gpt-6.1-sol zai/glm-5.3-flash; do
+    for model in openai-codex/gpt-6.3-astra openai-codex/gpt-6-luna openai-codex/gpt-6.2-sol zai/glm-5.3-flash; do
       printf '%s  %s  272K\\n' "${model%%/*}" "${model#*/}"
     done
 """)
@@ -345,8 +345,8 @@ class InitAndCheck(Project):
         self.assertEqual(names["robin"]["role"], "video")
         self.assertEqual(set(report["lessons"]), set(names))
         self.assertEqual((names["trinity"]["harness"], names["trinity"]["model"], names["trinity"]["effort"]),
-                         ("pi", "openai-codex/gpt-6.1-sol", "high"))
-        self.assertEqual((names["donna"]["harness"], names["donna"]["model"]), ("pi", "openai-codex/gpt-6-astra"))
+                         ("pi", "openai-codex/gpt-6.2-sol", "high"))
+        self.assertEqual((names["donna"]["harness"], names["donna"]["model"]), ("pi", "openai-codex/gpt-6.3-astra"))
         self.assertEqual(set(names["edna"]["tools"]), {"codex", "antigravity", "api"})
         self.assertEqual(names["edna"]["tools"]["antigravity"]["harness"], "agy")
         self.assertIsInstance(names["edna"]["tools"]["antigravity"]["installed"], bool)
@@ -512,7 +512,7 @@ class SpawnSendClose(Project):
         (run / "edna3-1.md").write_text("Make a hero image.\n")
         prompt = Path(json.loads(self.cli("send", "edna3", str(run / "edna3-1.md")).stdout)["rules"]).read_text()
         self.assertIn("Tool: `api` — Gemini or OpenAI image API, paid per image with an API key. Settings: "
-                      '{"provider": "gemini", "models": {"gemini": "gemini-nano-banana-2.1", "openai": "gpt-image-2.6-flare"}}', prompt)
+                      '{"provider": "gemini", "models": {"gemini": "gemini-nano-banana-3", "openai": "gpt-image-2.6-flare"}}', prompt)
         self.assertIn("Harness: codex, model gpt-6-luna.", prompt)
 
     def test_login_shells_start_agents_with_the_user_environment(self):
@@ -563,7 +563,7 @@ class SpawnSendClose(Project):
         self.assertEqual(self.cli("send", "arya", self.brief()).returncode, 0)
         self.assertEqual(self.cli("close", "arya2").returncode, 0)
         self.assertEqual(json.loads(self.cli("spawn", "arya2").stdout)["name"], "arya2")
-        self.assertEqual(self.started()[-1][:3], ["pi", "--model", "openai-codex/gpt-6.1-sol"])
+        self.assertEqual(self.started()[-1][:3], ["pi", "--model", "openai-codex/gpt-6.2-sol"])
 
     def test_copies_of_one_agent_work_in_parallel(self):
         run = Path(self.cli("run", "copies").stdout.strip())
@@ -638,7 +638,7 @@ class SpawnSendClose(Project):
         labels = [run[i + 1] for i, arg in enumerate(run) if arg == "--label"]
         self.assertEqual(labels[0], "herdr.space=sp1")
         self.assertRegex(labels[1], r"^herdr\.tab=tb[0-9a-f]{32}$")
-        self.assertEqual(run[run.index("--") + 1:], ["pi", "--model", "openai-codex/gpt-6-astra", "--thinking", "medium"])
+        self.assertEqual(run[run.index("--") + 1:], ["pi", "--model", "openai-codex/gpt-6.3-astra", "--thinking", "medium"])
         done = self.cli("handoff", "donna", "add a cart to the page")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(json.loads(done.stdout)["started"])
@@ -1052,8 +1052,8 @@ class WithoutInit(Project):
         menu = report["menu"]
         self.assertIn("pi has no built-in permission prompts", menu)
         self.assertIn("pi · zai/glm-5.3-flash · max  (3:4:7)", menu)
-        self.assertIn("claude · claude-opus-5-5 · high  (1:2:3)", menu)
-        self.assertIn("    models:   1 claude-fable-5-2  2 claude-opus-5-5", menu)
+        self.assertIn("claude · claude-opus-5-6 · high  (1:2:3)", menu)
+        self.assertIn("    models:   1 claude-fable-5-2  2 claude-opus-5-6", menu)
         self.assertIn("    models:   type a name", menu)  # codex without a model cache
         self.assertNotIn("trinity", menu)
         self.assertEqual(len(self.options()["agents"]), 8)  # init asks about every agent
@@ -1069,14 +1069,14 @@ class WithoutInit(Project):
         self.assertEqual(codex["model_source"], "local cache")
 
     def test_options_flag_saved_settings_without_replacing_them(self):
-        self.cli("set", "donna", "pi:openai-codex/gpt-6-astra:medium")
+        self.cli("set", "donna", "pi:openai-codex/gpt-6.3-astra:medium")
         path = self.root / "agentcy/agentcy.json"
         before = path.read_bytes()
         bin_dir = Path(self.temp.name) / "bin"
         (bin_dir / "pi").write_text("#!/bin/sh\nprintf 'provider  model\\nzai  glm-5.3-flash\\n'\n")
         report = self.options("donna")
         self.assertIsNone(report["agents"][0]["recommended"])
-        self.assertIn("saved setting: pi does not list model openai-codex/gpt-6-astra; keep it or change it",
+        self.assertIn("saved setting: pi does not list model openai-codex/gpt-6.3-astra; keep it or change it",
                       report["menu"])
         (bin_dir / "pi").unlink()
         done = self.cli("options", "donna", env={"PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin"})
@@ -1090,7 +1090,7 @@ class WithoutInit(Project):
         saved = json.loads(done.stdout)
         self.assertTrue(saved["created"])
         self.assertEqual({name: (a["harness"], a["model"], a["effort"]) for name, a in saved["agents"].items()},
-                         {"arya": ("pi", "zai/glm-5.3-flash", "max"), "skyler": ("claude", "claude-sonnet-5-5", "medium")})
+                         {"arya": ("pi", "zai/glm-5.3-flash", "max"), "skyler": ("claude", "claude-sonnet-5-6", "medium")})
         cfg = json.loads((self.root / "agentcy/agentcy.json").read_text())
         self.assertEqual(list(cfg["agents"]["skyler"])[:5], ["role", "use", "harness", "model", "effort"])
         self.assertEqual(cfg["agents"]["skyler"]["approve"], "auto")
@@ -1099,15 +1099,15 @@ class WithoutInit(Project):
         rows = {row["name"]: row for row in report["agents"]}
         self.assertTrue(report["initialized"])
         self.assertEqual((rows["arya"]["harness"], rows["trinity"]["harness"]), ("pi", None))
-        self.assertIn("— now claude · claude-sonnet-5-5 · medium", self.options("skyler")["menu"])
+        self.assertIn("— now claude · claude-sonnet-5-6 · medium", self.options("skyler")["menu"])
 
         self.assertEqual(self.cli("spawn", "arya").returncode, 0)
         self.assertEqual(self.started()[-1], ["pi", "--model", "zai/glm-5.3-flash", "--thinking", "max"])
         self.assertIn("trinity has no setting yet", self.cli("spawn", "trinity").stderr)
 
-        again = json.loads(self.cli("set", "trinity", "2:gpt-6.1-sol:high", "amy", "3").stdout)
+        again = json.loads(self.cli("set", "trinity", "2:gpt-6.2-sol:high", "amy", "3").stdout)
         self.assertFalse(again["created"])
-        self.assertEqual((again["agents"]["trinity"]["model"], again["agents"]["amy"]["model"]), ("gpt-6.1-sol", "default"))
+        self.assertEqual((again["agents"]["trinity"]["model"], again["agents"]["amy"]["model"]), ("gpt-6.2-sol", "default"))
 
     def test_set_refuses_a_bad_answer_and_saves_nothing(self):
         for args, text in ((("arya", "3:9"), "model 9 is not in the menu; choose 1 to 4"),
@@ -1186,7 +1186,7 @@ class WithoutInit(Project):
         self.assertIn("0 — my picks for all:", menu)
         self.assertNotIn("0 —", self.options("donna")["menu"])  # nothing to accept
         self.assertIn("no pick: choose one", self.options("donna", "arya")["menu"])
-        self.cli("set", "donna", "pi:openai-codex/gpt-6-astra")
+        self.cli("set", "donna", "pi:openai-codex/gpt-6.3-astra")
         (Path(self.temp.name) / "bin/pi").write_text("#!/bin/sh\nprintf 'provider  model\\nzai  glm-5.3-flash\\n'\n")
         menu = self.options("donna", "arya", "--recommend", "arya", "claude")["menu"]
         self.assertNotIn("0 —", menu)  # her saved setting cannot be used, so she needs a choice
@@ -1271,7 +1271,7 @@ class T3Code(Project):
         report = self.check()
         self.assertIn("inherit", next(a for a in report["agents"] if a["name"] == "arya")["approval_notice"])
         self.assertEqual(report["backend"], {"name": "t3", "ready": True, "problem": None, "not_applied": ["args"]})
-        self.assertEqual(report["session"], {"harness": "claude", "model": "claude-opus-5-5", "inside": "t3"})
+        self.assertEqual(report["session"], {"harness": "claude", "model": "claude-opus-5-6", "inside": "t3"})
         # Edna's codex and antigravity tools keep their harness's own model, which T3 Code cannot choose.
         self.assertEqual(report["warnings"], ["edna.tools.codex: T3 Code needs a model to choose the provider",
                                               "edna.tools.antigravity: T3 Code needs a model to choose the provider"])
@@ -1298,7 +1298,7 @@ class T3Code(Project):
         self.assertEqual((self.t3_calls(), self.calls()), ([], []))
         self.assertFalse((self.root / "agentcy/state.json").exists())
         for args, text in ((("edna", "--tool", "codex"), "T3 Code needs a model"),
-                           (("donna",), "in T3 Code, start a new thread with pi, model openai-codex/gpt-6-astra")):
+                           (("donna",), "in T3 Code, start a new thread with pi, model openai-codex/gpt-6.3-astra")):
             with self.subTest(args=args):
                 refused = self.cli("spawn", *args)
                 self.assertEqual(refused.returncode, 1)

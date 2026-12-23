@@ -56,7 +56,7 @@ class EvalSafetyTest(unittest.TestCase):
         if events_override is not None:
             payloads = events_override
         if catalog is None:
-            catalog = "provider model context max-out thinking images\nopenai-codex gpt-6.1-sol 272K 128K yes yes\nzai glm-5.3-flash 1M 131K yes yes\n"
+            catalog = "provider model context max-out thinking images\nopenai-codex gpt-6.2-sol 272K 128K yes yes\nzai glm-5.3-flash 1M 131K yes yes\n"
         # This adapter also acts as a fake CLI executable. It never calls a service.
         executable.write_text(f'''#!{sys.executable}
 import json, os, sys, time
@@ -151,7 +151,7 @@ sys.exit({exit_code!r})
         self.fake_agent("claude")
         master, slave = pty.openpty()
         try:
-            os.write(master, b"claude opus 5.5 medium\n0\n")
+            os.write(master, b"claude opus 5.6 medium\n0\n")
             result = self.run_eval("interactive", input_fd=slave, EVAL_DRY="",
                                    PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         finally:
@@ -160,9 +160,9 @@ sys.exit({exit_code!r})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Agent choice", result.stderr)
         self.assertIn("0 — Recommended: Run this plan", result.stdout)
-        self.assertIn("Model: claude-opus-5-5", result.stdout)
+        self.assertIn("Model: claude-opus-5-6", result.stdout)
         record, = self.call_records()
-        self.assertEqual(record["model"], "claude-opus-5-5")
+        self.assertEqual(record["model"], "claude-opus-5-6")
         self.assertEqual(record["effort"], "medium")
 
     def test_interactive_decline_calls_no_agent(self):
@@ -182,16 +182,16 @@ sys.exit({exit_code!r})
 
     def test_plain_language_choices_resolve_without_a_default_harness(self):
         cases = {
-            "pi codex gpt 6.1 sol high": ("pi", "openai-codex", "gpt-6.1-sol", "high"),
-            "pi gpt6.1sol high": ("pi", "", "gpt-6.1-sol", "high"),
+            "pi codex gpt 6.2 sol high": ("pi", "openai-codex", "gpt-6.2-sol", "high"),
+            "pi gpt6.2sol high": ("pi", "", "gpt-6.2-sol", "high"),
             "pi glm5.3flash max": ("pi", "", "glm-5.3-flash", "max"),
-            "claude opus5.5 medium": ("claude", "", "claude-opus-5-5", "medium"),
-            "codex gpt6.1sol high": ("codex", "", "gpt-6.1-sol", "high"),
-            "codex gpt 6.1 sol high": ("codex", "", "gpt-6.1-sol", "high"),
+            "claude opus5.6 medium": ("claude", "", "claude-opus-5-6", "medium"),
+            "codex gpt6.2sol high": ("codex", "", "gpt-6.2-sol", "high"),
+            "codex gpt 6.2 sol high": ("codex", "", "gpt-6.2-sol", "high"),
             "codex exact-model-id ultra": ("codex", "", "exact-model-id", "ultra"),
-            "claude opus 5.5 medium": ("claude", "", "claude-opus-5-5", "medium"),
-            "I want 'pi codex gpt 6.1 sol high'": ("pi", "openai-codex", "gpt-6.1-sol", "high"),
-            "'claude opus 5.5 medium'": ("claude", "", "claude-opus-5-5", "medium"),
+            "claude opus 5.6 medium": ("claude", "", "claude-opus-5-6", "medium"),
+            "I want 'pi codex gpt 6.2 sol high'": ("pi", "openai-codex", "gpt-6.2-sol", "high"),
+            "'claude opus 5.6 medium'": ("claude", "", "claude-opus-5-6", "medium"),
             "pi anthropic sonnet 4.6 low": ("pi", "anthropic", "claude-sonnet-4-6", "low"),
             "pi custom-provider exact-model-id minimal": ("pi", "custom-provider", "exact-model-id", "minimal"),
             "claude exact-model-id low": ("claude", "", "exact-model-id", "low"),
@@ -206,14 +206,14 @@ sys.exit({exit_code!r})
 
     def test_pi_phrase_selects_provider_model_effort_and_copied_skill(self):
         self.fake_agent("pi", jsonl=True)
-        result = self.run_eval("pi", arguments=("--agent", "pi codex gpt 6.1 sol high"),
+        result = self.run_eval("pi", arguments=("--agent", "pi codex gpt 6.2 sol high"),
                                EVAL_DRY="", EVAL_APPROVE="1",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         record, = self.call_records()
         args = record["args"]
         self.assertEqual(args[args.index("--provider") + 1], "openai-codex")
-        self.assertEqual(args[args.index("--model") + 1], "gpt-6.1-sol")
+        self.assertEqual(args[args.index("--model") + 1], "gpt-6.2-sol")
         self.assertEqual(args[args.index("--thinking") + 1], "high")
         self.assertEqual(args[args.index("--skill") + 1], record["skill"])
         self.assertEqual(args[-1], "/skill:cobb")
@@ -221,7 +221,7 @@ sys.exit({exit_code!r})
         self.assertIn("--no-skills", args)
         self.assertIn("--no-session", args)
         config = json.loads((self.out / "pi/run.json").read_text())
-        self.assertEqual(config["choice"], "pi codex gpt 6.1 sol high")
+        self.assertEqual(config["choice"], "pi codex gpt 6.2 sol high")
         self.assertEqual(config["harness"], "pi")
         self.assertEqual(config["provider"], "openai-codex")
         output = json.loads((self.out / "pi/menu/out.json").read_text())
@@ -275,7 +275,7 @@ sys.exit({exit_code!r})
 
     def test_pi_follow_up_keeps_session_outside_the_fixture(self):
         self.fake_agent("pi", jsonl=True)
-        result = self.run_eval("pi-follow-up", EVAL_AGENT="pi codex gpt 6.1 sol high",
+        result = self.run_eval("pi-follow-up", EVAL_AGENT="pi codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_ONLY="hotfix-commit",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)  # Fake agents make no commits.
@@ -288,7 +288,7 @@ sys.exit({exit_code!r})
 
     def test_pi_json_error_is_not_a_pass_even_when_cli_exits_zero(self):
         self.fake_agent("pi", error=True, jsonl=True)
-        result = self.run_eval("pi-error", EVAL_AGENT="pi codex gpt 6.1 sol high",
+        result = self.run_eval("pi-error", EVAL_AGENT="pi codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_ONLY="hotfix-commit",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -300,7 +300,7 @@ sys.exit({exit_code!r})
 
     def test_pi_timeout_stops_the_child_agent(self):
         self.fake_agent("pi", jsonl=True, delay=10)
-        result = self.run_eval("pi-timeout", EVAL_AGENT="pi codex gpt 6.1 sol high",
+        result = self.run_eval("pi-timeout", EVAL_AGENT="pi codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_TIMEOUT="1",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -310,7 +310,7 @@ sys.exit({exit_code!r})
 
     def codex_run(self, label, **settings):
         self.fake_agent("codex", jsonl="codex")
-        options = dict(EVAL_AGENT="codex gpt 6.1 sol high", EVAL_DRY="", EVAL_APPROVE="1",
+        options = dict(EVAL_AGENT="codex gpt 6.2 sol high", EVAL_DRY="", EVAL_APPROVE="1",
                        PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         options.update(settings)
         return self.run_eval(label, **options)
@@ -323,7 +323,7 @@ sys.exit({exit_code!r})
         self.assertIn("exec", args)
         self.assertIn("--json", args)
         self.assertIn("--ephemeral", args)
-        self.assertEqual(args[args.index("--model") + 1], "gpt-6.1-sol")
+        self.assertEqual(args[args.index("--model") + 1], "gpt-6.2-sol")
         self.assertIn('model_reasoning_effort="high"', args)
         self.assertIn('sandbox_mode="workspace-write"', args)
         self.assertIn(str(Path(record["skill"]) / "SKILL.md"), args[-1])
@@ -357,7 +357,7 @@ sys.exit({exit_code!r})
 
     def test_codex_error_stops_follow_ups_even_when_cli_exits_zero(self):
         self.fake_agent("codex", error=True, jsonl="codex")
-        result = self.run_eval("codex-error", EVAL_AGENT="codex gpt 6.1 sol high",
+        result = self.run_eval("codex-error", EVAL_AGENT="codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_ONLY="hotfix-commit",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -368,7 +368,7 @@ sys.exit({exit_code!r})
 
     def test_codex_missing_thread_stops_follow_up(self):
         self.fake_agent("codex", session=False, jsonl="codex")
-        result = self.run_eval("codex-no-thread", EVAL_AGENT="codex gpt 6.1 sol high",
+        result = self.run_eval("codex-no-thread", EVAL_AGENT="codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_ONLY="hotfix-commit",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -378,7 +378,7 @@ sys.exit({exit_code!r})
 
     def test_codex_timeout_stops_the_child_agent(self):
         self.fake_agent("codex", jsonl="codex", delay=10)
-        result = self.run_eval("codex-timeout", EVAL_AGENT="codex gpt 6.1 sol high",
+        result = self.run_eval("codex-timeout", EVAL_AGENT="codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1", EVAL_TIMEOUT="1",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -391,7 +391,7 @@ sys.exit({exit_code!r})
             dict(type="thread.started", thread_id="fake-thread"),
             dict(type="item.completed", item=dict(type="agent_message", text="partial")),
         ])
-        result = self.run_eval("codex-incomplete", EVAL_AGENT="codex gpt 6.1 sol high",
+        result = self.run_eval("codex-incomplete", EVAL_AGENT="codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -400,7 +400,7 @@ sys.exit({exit_code!r})
 
     def test_codex_nonzero_exit_is_not_a_pass(self):
         self.fake_agent("codex", jsonl="codex", exit_code=7)
-        result = self.run_eval("codex-exit", EVAL_AGENT="codex gpt 6.1 sol high",
+        result = self.run_eval("codex-exit", EVAL_AGENT="codex gpt 6.2 sol high",
                                EVAL_DRY="", EVAL_APPROVE="1",
                                PATH=str(self.root) + os.pathsep + os.environ["PATH"])
         self.assertNotEqual(result.returncode, 0)
@@ -408,7 +408,7 @@ sys.exit({exit_code!r})
         self.assertTrue(output["is_error"])
 
     def test_jsonl_adapters_refuse_non_object_events(self):
-        for harness, choice in [("pi", "pi codex gpt 6.1 sol high"), ("codex", "codex gpt 6.1 sol high")]:
+        for harness, choice in [("pi", "pi codex gpt 6.2 sol high"), ("codex", "codex gpt 6.2 sol high")]:
             with self.subTest(harness=harness):
                 self.fake_agent(harness, events_override=[4])
                 label = "malformed-" + harness
@@ -419,14 +419,14 @@ sys.exit({exit_code!r})
                 self.assertIn("CLI event must be a JSON object", errors)
 
     def test_invalid_codex_effort_is_refused_before_an_agent_call(self):
-        result = self.codex_run("codex-effort", EVAL_AGENT="codex gpt 6.1 sol unknown")
+        result = self.codex_run("codex-effort", EVAL_AGENT="codex gpt 6.2 sol unknown")
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.calls.exists())
         self.assertFalse((self.out / "codex-effort").exists())
 
     def test_unclear_choices_are_refused_without_calling_an_agent(self):
         self.fake_agent("claude")
-        for choice in ["opus 5.5 medium", "pi codex", "claude my favourite model high", "pi codex gpt 6.1 sol"]:
+        for choice in ["opus 5.6 medium", "pi codex", "claude my favourite model high", "pi codex gpt 6.2 sol"]:
             with self.subTest(choice=choice):
                 result = self.run_eval("unclear", EVAL_DRY="", EVAL_AGENT=choice, EVAL_APPROVE="1")
                 self.assertEqual(result.returncode, 2)
@@ -434,7 +434,7 @@ sys.exit({exit_code!r})
                 self.assertFalse((self.out / "unclear").exists())
 
     def test_phrase_conflicting_with_separate_settings_is_refused(self):
-        result = self.live("conflict", EVAL_AGENT="claude opus 5.5 medium")
+        result = self.live("conflict", EVAL_AGENT="claude opus 5.6 medium")
         self.assertEqual(result.returncode, 2)
         self.assertIn("not both", result.stderr)
         self.assertFalse(self.calls.exists())

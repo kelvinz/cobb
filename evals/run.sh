@@ -15,7 +15,7 @@
 # Environment:
 #   EVAL_OUT      results root (default: $TMPDIR/cobb-evals)
 #   EVAL_ONLY     space-separated scenario names to run (default: all)
-#   EVAL_AGENT    e.g. 'pi glm5.3flash max', 'claude opus5.5 medium', 'codex gpt6.1sol high'
+#   EVAL_AGENT    e.g. 'pi glm5.3flash max', 'claude opus5.6 medium', 'codex gpt6.2sol high'
 #   EVAL_HARNESS  advanced: pi, claude, codex, or an adapter executable path (no default)
 #   EVAL_PROVIDER advanced: provider ID for Pi (codex is also accepted)
 #   EVAL_MODEL    model chosen for the run, or default to use the harness setting (no default)

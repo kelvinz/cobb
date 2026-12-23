@@ -168,6 +168,7 @@ evals/                        # behaviour tests for the skill; not installed
   choices.py                  # checks a reply's final choice block
   scenarios/                  # one file per scenario
 AGENTS.md                     # rules for agents working in this repository
+MEMORY.md                     # corrections and preferences that the user repeated
 ```
 
 ## Working on cobb
@@ -206,8 +207,8 @@ python3 evals/report.py "${TMPDIR:-/tmp}/cobb-evals/baseline" "${TMPDIR:-/tmp}/c
 ```
 
 - **Confirm before live evals.** Ask the user which harness, model, effort, scenarios, and concurrency to use. Show the complete plan and wait for approval. Never select these settings or set the approval flag on the user's behalf. Approval of code changes or commits does not approve agent runs.
-- In a terminal, give one choice, such as `pi glm5.3flash max`, `claude opus5.5 medium`, or `codex gpt6.1sol high`. You can also pass it with `--agent '<choice>'` or `EVAL_AGENT`. The runner shows the resolved settings, scenarios, and concurrency, then asks for confirmation. **There is no default harness, model, or effort.**
-- Compact and spaced names both work: `gpt6.1sol` or `gpt 6.1 sol`, `glm5.3flash` or `glm 5.3 flash`, and `opus5.5` or `opus 5.5`. The first word selects the harness, not a provider. For Pi, the runner reads the local model catalog with `--offline --list-models`, without a model call, and uses only a unique match. It shows the provider and exact model before approval. Missing or ambiguous matches stop; use `pi <provider> <exact-model-id> <effort>` to select a provider explicitly. `pi gpt6.1sol high` and `codex gpt6.1sol high` select different harnesses. Model-name aliases alone do not prove account access.
+- In a terminal, give one choice, such as `pi glm5.3flash max`, `claude opus5.6 medium`, or `codex gpt6.2sol high`. You can also pass it with `--agent '<choice>'` or `EVAL_AGENT`. The runner shows the resolved settings, scenarios, and concurrency, then asks for confirmation. **There is no default harness, model, or effort.**
+- Compact and spaced names both work: `gpt6.2sol` or `gpt 6.2 sol`, `glm5.3flash` or `glm 5.3 flash`, and `opus5.6` or `opus 5.6`. The first word selects the harness, not a provider. For Pi, the runner reads the local model catalog with `--offline --list-models`, without a model call, and uses only a unique match. It shows the provider and exact model before approval. Missing or ambiguous matches stop; use `pi <provider> <exact-model-id> <effort>` to select a provider explicitly. `pi gpt6.2sol high` and `codex gpt6.2sol high` select different harnesses. Model-name aliases alone do not prove account access.
 - For an approved non-interactive run, set `EVAL_AGENT` and `EVAL_APPROVE=1`. Advanced callers can instead set `EVAL_HARNESS`, `EVAL_PROVIDER` (optional for Pi when its model has a unique catalog match), `EVAL_MODEL`, and `EVAL_EFFORT`. Do not combine a phrase with separate settings. Missing settings or approval stop the runner before it creates a result folder or calls an agent.
 - Named harnesses `pi`, `claude`, and `codex` are equal, explicit choices. An executable adapter path selects another harness. Effort names are checked for the selected harness. Choose `default` for the model or effort only when you explicitly want the tool's own setting.
 - `EVAL_JOBS` sets the maximum concurrent scenarios; the default is **1**. A finished scenario frees its slot immediately; the runner does not wait for a whole batch. Provider quota and resource limits can still prevent a speedup. Baseline and candidate runs share the selected tool's credentials and usage allowance, so run them in sequence unless the user approves parallel runs.
