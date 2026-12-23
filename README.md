@@ -148,6 +148,7 @@ skills/cobb/                  # the product-development skill
     production.md             # conditional telemetry and staged migration verification
     design/                   # ui / ux / motion / imagery; product and marketing surfaces,
                               # visual verification, dark-pattern check, tokens, examples,
+                              # a reviewed copy of Vercel's web interface guidelines,
                               # shadcn states, and official design systems
     templates/                # PRD, report, context, compact, commit, finalise, DESIGN.md
   scripts/                    # git checks, baseline records, and private-checkout helpers
