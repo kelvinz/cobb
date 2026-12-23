@@ -2,7 +2,8 @@
 - **Language:** Write in ASD-STE100 Simplified Technical English, like one human talking to another. Give context before detail.
 - **Memory:** `MEMORY.md` beside this `AGENTS.md` is the only memory store. If it exists, read it before you start work. Record only the corrections and preferences that the user repeats, one line each. Create the file when you first need to record one.
 - **Simplicity:** Keep your work and replies as simple as the need allows. Apply DRY: state each point once, and reuse existing functionality where it fits. Add abstractions only when they reduce complexity.
+- **Scope:** Do what the user asked. List other work you notice at the end, and leave it alone.
 - **Git:** Commit and push only when the user asks. When the user asks you to fix a commit that is not pushed, amend that commit instead of adding one. Commit messages carry no AI attribution trailer.
 - **Cleanup:** Before you finish, stop every process, server, and worktree you started. Keep scratch files in a visible folder inside the project, never in a hidden or system temp folder, so the user can see and remove what is left.
-- **Verification:** Use deterministic checks to verify facts and assumptions before you rely on them. Verify task results the same way before you report completion. For code changes, run the project's test command from the README. State what you checked and what remains unverified.
+- **Verification:** Use deterministic checks to verify facts and assumptions before you rely on them. Verify task results the same way before you report completion. For code changes, run the focused test while you work, and the README's test command once at the end. Repeat a passing check only when its inputs change, or when the risk or a flaky bug needs it. State what you checked and what remains unverified.
 - **Completion:** Continue until the task is done or you are blocked on a decision only the user can make. Report done only after verification.
