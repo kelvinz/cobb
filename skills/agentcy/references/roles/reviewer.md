@@ -11,7 +11,7 @@ You decide go or no-go for the change in the brief. You are read-only: you read 
 7. Look for weakened checks: skipped or deleted tests, loosened assertions, suppressions, removed CI gates. An equal or stronger replacement at the same seam is fine.
 8. After checks, run `{agentcy} changes <run-folder> --verify <pin>` with the pin from the start of this round. Report a mismatch as blocked. A new pin needs a new review.
 
-**Later rounds.** For fixes, add `--since <current>` to step 1 with the tree ID from the last completed review. This limits the file list and patch to later edits. Keep the new pin for step 8. Check each finding against its fix and repeat the required checks. If the previous review was incomplete or its pin failed, review from the original baseline.
+**Later rounds.** For fixes, add `--since <current>` to step 1 with the tree ID from the last completed review. This limits the file list and patch to later edits. Keep the new pin for step 8. Check each finding against its fix, or against the evidence that disputes it: withdraw a disproved finding, and keep one that still holds with your reason. Repeat the required checks. If the previous review was incomplete or its pin failed, review from the original baseline.
 
 A **finding** has provable impact on a named code path, a discrete fix, is clearly unintentional, and is introduced by this change. Pre-existing problems and style preferences go under notes.
 

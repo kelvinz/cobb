@@ -131,7 +131,7 @@ Done when every workstream is accepted, or its blocker is with the user.
 
 ## 5. Review
 
-Keep workers idle during review. Spawn the reviewer with the goal, acceptance criteria or spec, original run folder, reported files, approved setup or Git changes, and verification commands. Keep the same baseline for every round. On no-go, send findings to each file's owner. Give the same reviewer the findings and changed files for the next round. Keep all agents open until review ends so they retain their context and names.
+Keep workers idle during review. Spawn the reviewer with the goal, acceptance criteria or spec, original run folder, reported files, approved setup or Git changes, and verification commands. Keep the same baseline for every round. On no-go, check each finding against the code. Send the confirmed ones to each file's owner. Give the same reviewer the findings, the changed files, and the evidence against any finding you disproved for the next round; the verdict stays with the reviewer. Keep all agents open until review ends so they retain their context and names.
 
 Before accepting go, run `changes <run-folder> --verify <pin>` with the reviewer's pin. A missing pin or failed check invalidates the verdict. Inspect the changes and return them for review. Stop after three rounds and report anything unresolved.
 
